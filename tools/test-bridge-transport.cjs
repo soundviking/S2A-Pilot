@@ -5,16 +5,18 @@ const source=fs.readFileSync('S2A-Copilot/Show/show.js','utf8').replace(/\}\)\(\
 const content={id:'quick-change',title:'Quick change',duration:120,generic:false,cues:[{id:'1',name:'Start',time:0},{id:'5',name:'Cue 5',time:55}]};
 const state={language:'en',workspaceID:'workspace',currentID:'quick-change',elapsed:20,running:true,lost:false,transportEnabled:true,seekEnabled:true,labels:{},roots:[]};
 w.qa.render(state,content);messages.length=0;
-$('bridgePlayPause').click();assert.equal(messages.at(-1).action,'play');assert.equal(messages.at(-1).contentID,'quick-change');
-$('bridgeRestart').click();assert.equal(messages.at(-1).action,'restart');
-w.document.querySelector('[data-id="5"] .bridgeCuePreroll').click();assert.equal(messages.at(-1).position,45,'Cue 5 minus ten seconds');
-w.document.querySelector('[data-id="1"] .bridgeCuePreroll').click();assert.equal(messages.at(-1).position,0,'Preroll clamps at start');
+assert.equal(w.document.querySelector('#bridgePlayPause,#bridgeRestart,.bridgeCuePreroll,.bridgeTransport'),null,'No local transport or minus-ten buttons');
 const timeline=$('timeline');timeline.getBoundingClientRect=()=>({left:100,width:1000});timeline.setPointerCapture=()=>{};
 function pointer(type,x){const event=new w.MouseEvent(type,{bubbles:true,clientX:x,button:0});Object.defineProperty(event,'pointerId',{value:1});timeline.dispatchEvent(event);}
 messages.length=0;pointer('pointerdown',300);pointer('pointermove',500);assert.equal(messages.length,0,'Scrubbing previews without flooding QLab');pointer('pointerup',600);assert.equal(messages.length,1);assert.equal(messages[0].position,60);
 messages.length=0;pointer('pointerdown',300);pointer('pointercancel',400);pointer('pointerup',600);assert.equal(messages.length,0,'Cancelled drag sends nothing');
 pointer('pointerdown',300);w.qa.render(state,{...content,id:'different-number'});pointer('pointerup',600);assert.equal(messages.length,0,'Changing the displayed number cancels the gesture');
-w.qa.render(state,content);$('bridgeRestart').focus();$('bridgeRestart').dispatchEvent(new w.KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));assert.equal(messages.at(-1).action,'play','Space stays transport after focusing restart');
-messages.length=0;w.qa.render({...state,lost:true},null);$('bridgePlayPause').click();pointer('pointerdown',500);pointer('pointerup',600);assert.equal(messages.length,0,'Lost QLab disables all commands');
+w.qa.render(state,content);messages.length=0;
+for(const key of [' ','Enter','Home'])w.document.body.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+assert.equal(messages.length,0,'No global playback or restart shortcuts');
+timeline.focus();timeline.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home',bubbles:true,cancelable:true}));assert.equal(messages.at(-1).position,0);
+messages.length=0;w.qa.render({...state,running:false},null);pointer('pointerdown',300);pointer('pointerup',600);assert.equal(messages.at(-1).action,'seek','Paused timeline only requests seeking');
+assert.ok(messages.every(message=>message.action==='seek'),'Timeline never requests play, pause or restart');
+messages.length=0;w.qa.render({...state,lost:true},null);pointer('pointerdown',500);pointer('pointerup',600);assert.equal(messages.length,0,'Lost QLab disables all commands');
 w.qa.render({...state,seekEnabled:false},null);pointer('pointerdown',500);pointer('pointerup',600);assert.equal(messages.length,0,'Sequential groups cannot seek');
-w.close();console.log('PASS Bridge transport: target number, play/pause, restart, exact -10s, timeline release, cancellation, selection changes and lost connection');
+w.close();console.log('PASS Bridge timeline only: no transport or -10s buttons, no global shortcuts, seek during playback/pause, cancellation, selection changes and lost connection');

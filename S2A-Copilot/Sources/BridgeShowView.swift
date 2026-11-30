@@ -450,11 +450,7 @@ struct BridgeShowWebView: NSViewRepresentable {
             localState["transportBusy"] = model.bridgeTransportBusy
             localState["transportError"] = model.bridgeTransportError.isEmpty ? "" : L(model.bridgeTransportError)
             var localLabels = labels
-            localLabels["playPause"] = L("Lecture / Pause")
-            localLabels["restart"] = L("Retour au début")
             localLabels["seek"] = L("Position dans la conduite")
-            localLabels["beforeCue"] = L("10 secondes avant ce repère")
-            localLabels["qlabTransport"] = L("Contrôle QLab")
             localLabels["connectedCount"] = L("{count} écran(s) connecté(s)")
             localState["labels"] = localLabels
             // Remote viewers keep following QLab while the local operator browses another number.

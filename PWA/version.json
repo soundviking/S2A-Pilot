@@ -1,11 +1,11 @@
 {
-  "version": "1.11.13",
+  "version": "1.11.14",
   "releaseNotes": {
-    "fr": "Bridge 1.7.0 intégré : contrôle QLab depuis la timeline et réglages Copilot corrigés. Extensions des exports et raccourcis préservés.",
-    "en": "Bridge 1.7.0 included: QLab timeline control and corrected Copilot settings. Export extensions and keyboard shortcuts preserved.",
-    "es": "Bridge 1.7.0 incluido: control QLab desde la línea de tiempo y ajustes Copilot corregidos. Extensiones y atajos conservados.",
-    "de": "Bridge 1.7.0 enthalten: QLab-Steuerung über die Zeitleiste und korrigierte Copilot-Einstellungen. Dateiendungen und Tastenkürzel bleiben erhalten."
+    "fr": "Bridge 1.7.1 : contrôle uniquement par la timeline, y compris pendant la lecture. Boutons lecture/pause, retour au début et −10 s retirés.",
+    "en": "Bridge 1.7.1: timeline-only control, including during playback. Play/pause, restart and −10 s buttons removed.",
+    "es": "Bridge 1.7.1: control solo desde la línea de tiempo, incluso durante la reproducción. Botones de reproducción/pausa, reinicio y −10 s eliminados.",
+    "de": "Bridge 1.7.1: Steuerung nur über die Zeitleiste, auch während der Wiedergabe. Wiedergabe/Pause-, Neustart- und −10-s-Tasten entfernt."
   },
   "channel": "beta",
-  "revision": "bridge-transport-and-copilot-presence"
+  "revision": "bridge-timeline-only"
 }

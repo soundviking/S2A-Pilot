@@ -1,5 +1,5 @@
 {
-  "version": "1.11.13",
+  "version": "1.11.14",
   "export": {
     "paths": [
       "media/Bande scène.WAV",
@@ -18,14 +18,14 @@
   "typing": true,
   "dialogs": true,
   "errors": [],
-  "pilot": "1.11.13",
-  "bridge": "1.7.0",
+  "pilot": "1.11.14",
+  "bridge": "1.7.1",
   "real_qlab_show_executed": false,
   "native_macos_build": "pending CI",
   "bridge_transport_ui": "passed",
   "bridge_regressions": "passed",
   "sha256": {
-    "app.js": "345a639c5c47bd6fdbc8b83cdeb1e2ae649da610ed0a232ddf2ef7c8a42b6182",
+    "app.js": "d773a6004db30ddec64e55999a5872da3197f74c2e5d73eb7f9db4fc68b50a84",
     "copilot-host.js": "c9f568f99308945dae5dd24c5690f0a584bceae75a98cf4f3dd8c91b4e59fa65",
     "copilot/api.php": "0aff63396372620c3a3b0db7e1210062633a7bdd3c2977fbd65b541d1476cf6f",
     "copilot/viewer.js": "40ea091c5cfadee1a031c5fbb789aab2a23a5659509a38df4870b47d984ab196"
@@ -43,5 +43,6 @@
     "real_browser_close": true,
     "real_browser_multitab": true
   },
-  "legacy_es5_export_keyboard": "passed"
+  "legacy_es5_export_keyboard": "passed",
+  "bridge_timeline_only": "passed"
 }

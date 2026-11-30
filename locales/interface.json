@@ -5332,5 +5332,10 @@
     "en": "{count} connected screen(s)",
     "es": "{count} pantalla(s) conectada(s)",
     "de": "{count} verbundene Anzeige(n)"
+  },
+  "Conduite Spectacle : utilisez Bridge 1.7.1 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.": {
+    "en": "Show rundown: use Bridge 1.7.1 beta included in this ZIP. Bridge 1.4.5 does not support Show mode.",
+    "es": "Guion de espectáculo: usa Bridge 1.7.1 beta incluido en este ZIP. Bridge 1.4.5 no admite el modo Espectáculo.",
+    "de": "Show-Ablauf: Verwende die in diesem ZIP enthaltene Bridge 1.7.1 Beta. Bridge 1.4.5 unterstützt den Show-Modus nicht."
   }
 }
