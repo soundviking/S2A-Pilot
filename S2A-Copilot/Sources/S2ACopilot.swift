@@ -249,6 +249,9 @@ final class AppModel: ObservableObject {
     @Published var currentRuntimeID: String?
     @Published var synchronizationLost = false
     @Published var selectedBridgeID: String?
+    @Published var rehearsalBridgeID: String?
+    @Published var bridgeTransportBusy = false
+    @Published var bridgeTransportError = ""
     @Published private(set) var visualCueFilters: Set<BridgeFlowFilter> = BridgeFlowFilter.types
 
     func setVisualCueFilters(_ filters: Set<BridgeFlowFilter>) {
@@ -1029,6 +1032,9 @@ final class AppModel: ObservableObject {
                         cue.running && !cue.paused && previous?.roots.first(where:{$0.id == cue.id}).map({ !$0.running || $0.paused }) == true
                     })
                     let selected = newlyStarted ?? snapshot.current(previousID:self.currentRuntimeID)
+                    if let newlyStarted, newlyStarted.id != self.currentRuntimeID {
+                        self.rehearsalBridgeID = nil
+                    }
                     self.runtimeSnapshot = snapshot
                     self.selectedBridgeID = snapshot.selectedID.isEmpty ? nil : snapshot.selectedID
                     self.currentRuntimeID = selected?.id
@@ -1161,11 +1167,53 @@ final class AppModel: ObservableObject {
     }
 
 
+    func controlBridgeTransport(_ request: BridgeTransportRequest) {
+        guard let workspace, workspace.id == request.workspaceID, !synchronizationLost,
+              !isBusy, !bridgeEditInFlight, !bridgeTransportBusy,
+              let root = runtimeSnapshot?.roots.first(where: { $0.id == request.cueID }) else { return }
+        let imported = savedShows.first(where: { $0.groupID == root.id })
+        let duration = imported?.showDuration ?? root.duration
+        if request.action == .seek {
+            guard imported?.conductType != "manual", duration > 0,
+                  imported != nil || ["audio", "video"].contains(root.kind.lowercased()),
+                  let position = request.position, position.isFinite, position >= 0,
+                  position <= duration else { return }
+        }
+        let script: String
+        do { script = try BridgeTransportScript.make(request) }
+        catch { return }
+        bridgeTransportBusy = true
+        bridgeTransportError = ""
+        rehearsalBridgeID = root.id
+        let generation = monitorGeneration, revision = selectionRevision
+        runtimeQueue.async {
+            let valid = DispatchQueue.main.sync {
+                self.workspace?.id == workspace.id && self.monitorGeneration == generation &&
+                self.selectionRevision == revision && !self.synchronizationLost && !self.isBusy
+            }
+            let result = Result { () throws -> String in
+                guard valid else { throw BridgeRuntimeSnapshot.ReadError.unavailable }
+                return try self.run("/usr/bin/osascript", ["-"], stdin:script, timeout:5)
+            }
+            DispatchQueue.main.async {
+                self.bridgeTransportBusy = false
+                guard self.workspace?.id == workspace.id, self.monitorGeneration == generation else { return }
+                if case .success(let reply) = result, reply == "S2A_TRANSPORT_OK" {
+                    self.pollVisualMonitor()
+                } else {
+                    self.bridgeTransportError = "Commande QLab non exécutée. Vérifiez la connexion et réessayez."
+                }
+            }
+        }
+    }
+
     // Only explicit interaction writes selection; polling never calls this method.
     func selectBridgeCue(_ id: String) {
         guard let workspace, !synchronizationLost,
-              runtimeSnapshot?.roots.contains(where: { $0.id == id }) == true,
-              selectedBridgeID != id else { return }
+              runtimeSnapshot?.roots.contains(where: { $0.id == id }) == true else { return }
+        rehearsalBridgeID = id
+        bridgeTransportError = ""
+        guard selectedBridgeID != id else { return }
         selectionRevision += 1
         let revision = selectionRevision
         let generation = monitorGeneration

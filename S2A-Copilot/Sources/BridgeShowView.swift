@@ -141,7 +141,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 }
                 do {
                     let data = try await Self.relayRequest("set_remote_pin",token:current.host,
-                        body:["id":current.id,"remotePin":pin])
+                        body:["id":current.id,"remotePin":pin,"remoteEnabled":enabled])
                     let result = try JSONSerialization.jsonObject(with:data) as? [String:Any]
                     guard share?.id == current.id,model?.workspace?.id == sharedWorkspace,
                           let revision = result?["remotePinRevision"] as? Int, revision > 0 else { return }
@@ -231,7 +231,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                         return
                     }
                     remotePin = pin; remotePinRevision = created.remotePinRevision ?? 0
-                    remoteEnabled = true; remoteInstance = UUID().uuidString; remoteGate = BridgeRemoteGate()
+                    remoteEnabled = false; remoteInstance = UUID().uuidString; remoteGate = BridgeRemoteGate()
                     share = created
                     sharedWorkspace = workspace.id
                     topsFile = file
@@ -262,7 +262,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 let response = try await Self.relayRequest("publish",token:share.host,body:["id":share.id,"state":state])
                 try await applyRemoteCommands(response,current:share,instance:instance,workspace:workspace,playhead:playhead,sent:sent)
                 guard self.share?.id == share.id else { return }
-                if Date().timeIntervalSince(lastTopSync) >= 3 {
+                if Date().timeIntervalSince(lastTopSync) >= 1 {
                     let members = try await Self.relayRequest("members",token:share.host,body:["id":share.id])
                     guard self.share?.id == share.id,!stoppingShare else { return }
                     try saveTops(members,to:topsFile)
@@ -380,7 +380,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 guard let id = root["id"] as? String else { continue }
                 display.append(["id":id,"name":root["name"] ?? "","number":root["number"] ?? "",
                                 "description":root["notes"] ?? "","duration":root["duration"] ?? 0,"running":root["running"] as? Bool == true && root["paused"] as? Bool != true && state["lost"] as? Bool != true])
-                guard hasImport,id == displayedID else { continue }
+                guard hasImport,id == displayedID, content["id"] as? String == id else { continue }
                 for cue in cues.prefix(max(0,300-roots.count)) {
                     guard let cueID = cue["id"] as? String,let time = cue["time"] as? Double else { continue }
                     let childID = id+":"+cueID
@@ -417,7 +417,7 @@ struct BridgeShowWebView: NSViewRepresentable {
             self.model = model
             let snapshot = model.runtimeSnapshot
             let current = snapshot?.current(previousID:model.currentRuntimeID)
-            let displayed = snapshot?.displayCue(currentID:model.currentRuntimeID)
+            let displayed = snapshot?.roots.first(where: { $0.id == model.rehearsalBridgeID }) ?? snapshot?.displayCue(currentID:model.currentRuntimeID)
             let imported = model.savedShows.first(where: { $0.groupID == displayed?.id })
             var mapped:[String:URL] = [:]
             var cues:[[String:Any]] = imported?.cues.sorted(by:{$0.time<$1.time}).map { cue in
@@ -441,9 +441,45 @@ struct BridgeShowWebView: NSViewRepresentable {
             let content:[String:Any] = ["id":imported?.groupID ?? displayed?.id ?? "", "title":imported.flatMap { show in snapshot?.roots.first(where: { $0.id == show.groupID })?.name } ?? imported?.title ?? displayed?.name ?? model.workspace?.name ?? "S2A Pilot Bridge", "duration":imported?.showDuration ?? displayed?.duration ?? 0,"cueTypes":imported == nil ? [] : cueTypes,"generic":imported == nil,"manual":imported?.conductType == "manual","showLayout":"iceman","cues":cues]
             let labels:[String:String] = ["showFinishEstimate":L("fin probable du spectacle : {time}"),"showFinishUnknown":L("fin probable du spectacle indéterminée"),"filterCues":L("Filtrer les Cues"),"allCues":L("Tout afficher"),"noCues":L("Aucune Cue pour ce filtre."),"cueTime":L("Temps du repère"),"cueTimeHelp":L("Recale le repère dans Bridge et Copilot. Les médias QLab conservent leur programmation."),"invalidTime":L("Temps invalide : utilisez un repère entre le début et la fin du numéro."),"finishEstimate":L("Fin estimée : {time}"),"finishUnknown":L("Fin indéterminée"),"allowRemote":L("Autoriser les télécommandes"),"remoteCode":L("Code télécommande"),"apply":L("Appliquer"),"flow":L("Déroulé du spectacle"),"filter":L("Type de Cue"),"allTypes":L("Tous les types"),"noTypes":L("Aucun type sélectionné"),"audio":L("Audio"),"video":L("Vidéo"),"pilot":"S2A Pilot","network":"Network","other":L("Autres"),"noMatch":L("Aucune Cue pour ce filtre."),"selectionHidden":L("La Cue sélectionnée est masquée par le filtre."),"showAll":L("Tout afficher"),"wait":L("En attente d’un numéro S2A Pilot"),"close":L("Fermer"),"zoomBack":L("Cliquer / toucher pour revenir"),"zoom":L("Agrandir le visuel"),"noVisual":L("Aucun visuel"),"countdown":L("Décompte"),"native":L("Cue QLab — déclenchement suivant au GO"),"edit":L("Modifier"),"editTitle":L("Modifier la Cue"),"name":L("Nom"),"description":L("Description / indication de conduite"),"save":L("Enregistrer"),"cancel":L("Annuler"),"saving":L("Enregistrement…"),"pilotEdit":L("Repère Pilot : titre et description sauvegardés dans Bridge."),"qlabEdit":L("Nom et notes synchronisés avec QLab."),"workspaceChanged":L("Le workspace a changé. Rouvre l’édition de la Cue."),"changed":L("La Cue a été modifiée ailleurs. Rouvre l’édition avant de réessayer.")]
             let state:[String:Any] = ["language":language,"workspaceID":model.workspace?.id ?? "","filters":model.visualCueFilters.map(\.rawValue).sorted(),"editBusy":model.bridgeEditInFlight,"editReply":model.bridgeEditReply?.json ?? [:],"status":model.visualStatus.localized,"lost":model.synchronizationLost,"elapsed":current == nil ? 0 : model.visualElapsed,"running":current != nil && model.visualRunning,"currentID":current?.id ?? "","standbyID":snapshot?.standbyID ?? "","selectedID":model.selectedBridgeID ?? "","labels":labels,"roots":snapshot?.roots.map { cue in ["id":cue.id,"name":cue.name,"qName":cue.qName,"notes":cue.notes,"kind":cue.kind,"duration":model.savedShows.first(where:{$0.groupID == cue.id})?.showDuration ?? cue.duration,"number":cue.number,"category":BridgeFlowFilter.category(kind:cue.kind,pilot:model.savedShows.contains(where:{$0.groupID == cue.id})).rawValue,"running":cue.running,"paused":cue.paused,"pilot":model.savedShows.contains(where:{$0.groupID == cue.id})] } ?? []]
-            updateRemoteState(state:state,content:content,cues:cues,mapped:mapped,hasImport:imported != nil,title:model.workspace?.name ?? "S2A Pilot Bridge")
+            let displayedClock = displayed.flatMap { snapshot?.clocks[$0.id] } ?? displayed
+            var localState = state
+            localState["elapsed"] = displayedClock?.elapsed ?? 0
+            localState["running"] = displayedClock.map { $0.running && !$0.paused } ?? false
+            localState["transportEnabled"] = displayed != nil && !model.synchronizationLost && !model.isBusy && !model.bridgeEditInFlight && !model.bridgeTransportBusy
+            localState["seekEnabled"] = imported?.conductType != "manual" && (imported != nil || ["audio","video"].contains(displayed?.kind.lowercased() ?? ""))
+            localState["transportBusy"] = model.bridgeTransportBusy
+            localState["transportError"] = model.bridgeTransportError.isEmpty ? "" : L(model.bridgeTransportError)
+            var localLabels = labels
+            localLabels["playPause"] = L("Lecture / Pause")
+            localLabels["restart"] = L("Retour au début")
+            localLabels["seek"] = L("Position dans la conduite")
+            localLabels["beforeCue"] = L("10 secondes avant ce repère")
+            localLabels["qlabTransport"] = L("Contrôle QLab")
+            localLabels["connectedCount"] = L("{count} écran(s) connecté(s)")
+            localState["labels"] = localLabels
+            // Remote viewers keep following QLab while the local operator browses another number.
+            let followed = snapshot?.displayCue(currentID:model.currentRuntimeID)
+            let followedImport = model.savedShows.first(where: { $0.groupID == followed?.id })
+            var remoteContent = content, remoteCues = cues, remoteImages = mapped
+            if followed?.id != displayed?.id {
+                remoteImages = [:]
+                remoteCues = followedImport?.cues.sorted(by: { $0.time < $1.time }).map { cue in
+                    let key = "bridge-image://asset/\(followedImport?.groupID ?? "pending")/\(cue.index)"
+                    if let path = followedImport?.imagePaths[String(cue.index)], let folder = model.workspace?.projectFolder {
+                        remoteImages[key] = path.hasPrefix("/") ? URL(fileURLWithPath:path) : folder.appendingPathComponent(path)
+                    }
+                    var row: [String:Any] = ["id":String(cue.index),"time":cue.time,"name":cue.name,"description":cue.monitorDescription ?? "","image":remoteImages[key] == nil ? "" : key,"cueTypeIds":cue.cueTypeIds ?? cue.cueTypeId.map { [$0] } ?? []]
+                    if let descriptions = cue.typeDescriptions { row["typeDescriptions"] = descriptions }
+                    return row
+                } ?? []
+                remoteContent["id"] = followed?.id ?? ""
+                remoteContent["duration"] = followedImport?.showDuration ?? followed?.duration ?? 0
+                let remoteCustom = (followedImport?.customCueTypes ?? []).filter { $0.id.hasPrefix("custom-") }
+                remoteContent["cueTypes"] = followedImport == nil ? [] : (builtins+remoteCustom).map { ["id":$0.id,"name":$0.name,"color":$0.color] }
+            }
+            updateRemoteState(state:state,content:remoteContent,cues:remoteCues,mapped:remoteImages,hasImport:followedImport != nil,title:model.workspace?.name ?? "S2A Pilot Bridge")
             let serialized = model.synchronizationLost && !contentKey.isEmpty ? contentKey : json(content)
-            pending = (json(state),serialized,serialized)
+            pending = (json(localState),serialized,serialized)
             flush()
         }
         private func flush() {
@@ -503,6 +539,11 @@ struct BridgeShowWebView: NSViewRepresentable {
                 let filters = values.compactMap(BridgeFlowFilter.init(rawValue:))
                 guard filters.count == values.count else { return }
                 model?.setVisualCueFilters(Set(filters))
+                return
+            }
+            if body["type"] as? String == "transport", let data = try? JSONSerialization.data(withJSONObject:body),
+               let request = try? JSONDecoder().decode(BridgeTransportRequest.self,from:data) {
+                model?.controlBridgeTransport(request)
                 return
             }
             if body["type"] as? String == "select", let id = body["id"] as? String {

@@ -169,23 +169,20 @@ window.S2ABridge.shareStatus=({message,link,active,remotePin='',remoteEnabled=fa
  }
 };
 window.S2ABridge.shareMembers=({viewers,locked,now})=>{
- const members=viewers.filter(v=>!Number(v.revoked));
- const connected=v=>now-v.seen<8;
- shareElement('copilotCount').textContent=members.filter(connected).length+' écran(s) connecté(s) · '+members.length+' autorisé(s)';
+ const members=viewers.filter(v=>!Number(v.revoked)&&now-Number(v.seen)<8);
+ shareElement('copilotCount').textContent=(latest?.labels.connectedCount||'{count} écran(s) connecté(s)').replace('{count}',members.length);
  shareElement('copilotLock').textContent=locked?'Autoriser de nouveaux écrans':'Fermer les nouvelles connexions';
  const list=shareElement('copilotMembers');list.replaceChildren();
  for(const member of members){
-  const row=document.createElement('li'),label=document.createElement('span'),status=document.createElement('span'),button=document.createElement('button');
+  const row=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');
   let hash=0;for(const char of member.id)hash=(Math.imul(31,hash)+char.charCodeAt(0))>>>0;
   row.style.setProperty('--member-hue',hash%360);
-  status.className=connected(member)?'copilotMemberConnected':'copilotMemberDisconnected';
-  status.textContent=connected(member)?'connecté':'déconnecté';
-  label.append(member.name+' · '+(member.role==='remote'?'Télécommande':member.role==='backstage'?'Backstage':'Régie')+' · ',status);
+  label.textContent=member.name+' · '+(member.role==='remote'?'Télécommande':member.role==='backstage'?'Backstage':'Régie');
   button.type='button';button.textContent='Retirer';button.onclick=()=>notify({type:'revokeShare',id:member.id});
   row.append(label,button);list.append(row);
  }
 };
 frame.addEventListener('load',send);
-window.addEventListener('message',event=>{if(event.source!==frame.contentWindow)return;if(event.data?.type==='s2a-show-ready'){send();return;}if(event.data?.type==='s2a-show-edit'){openShowEditor(event.data.id,event.data.contentID);return;}if(event.data?.type==='s2a-show-zoom'&&event.data.src){previousFocus=document.activeElement;zoom.querySelector('img').src=event.data.src;zoom.querySelector('img').alt=event.data.title||'';zoom.querySelector('button').textContent=latest.labels.close;zoom.querySelector('.hint').textContent=latest.labels.zoomBack;zoom.hidden=false;document.querySelector('.workspace').inert=true;zoom.querySelector('button').focus();window.webkit?.messageHandlers.bridgeShow.postMessage({type:'zoom',open:true,src:event.data.src,title:event.data.title||''});}});
+window.addEventListener('message',event=>{if(event.source!==frame.contentWindow)return;if(event.data?.type==='s2a-show-ready'){send();return;}if(event.data?.type==='s2a-show-transport'){if(latest&&!latest.lost&&latest.transportEnabled&&content?.id&&event.data.contentID===content.id&&!editor.open&&zoom.hidden){const action=event.data.action,position=Number(event.data.position);if(['play','restart','seek'].includes(action)&&(action!=='seek'||latest.seekEnabled&&Number.isFinite(position)&&position>=0&&position<=content.duration))notify({type:'transport',workspaceID:latest.workspaceID,cueID:content.id,action,...(action==='seek'?{position}:{})});}return;}if(event.data?.type==='s2a-show-edit'){openShowEditor(event.data.id,event.data.contentID);return;}if(event.data?.type==='s2a-show-zoom'&&event.data.src){previousFocus=document.activeElement;zoom.querySelector('img').src=event.data.src;zoom.querySelector('img').alt=event.data.title||'';zoom.querySelector('button').textContent=latest.labels.close;zoom.querySelector('.hint').textContent=latest.labels.zoomBack;zoom.hidden=false;document.querySelector('.workspace').inert=true;zoom.querySelector('button').focus();window.webkit?.messageHandlers.bridgeShow.postMessage({type:'zoom',open:true,src:event.data.src,title:event.data.title||''});}});
 zoom.addEventListener('click',()=>closeZoom());document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!zoom.hidden){e.preventDefault();closeZoom();}});
 })();

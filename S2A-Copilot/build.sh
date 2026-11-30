@@ -59,9 +59,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key>
   <string>fr.s2aproduction.bridge.beta</string>
   <key>CFBundleVersion</key>
-  <string>18806</string>
+  <string>19000</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.6.33</string>
+  <string>1.7.0</string>
   <key>CFBundleExecutable</key>
   <string>S2A Pilot Bridge</string>
   <key>CFBundleIconName</key>

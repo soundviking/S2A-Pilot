@@ -2187,7 +2187,7 @@ function projectZipEntries(entries){
  const prefix=candidates[0].slice(0,-'conduite.json'.length);return new Map([...entries].filter(([name])=>name.startsWith(prefix)).map(([name,data])=>[name.slice(prefix.length),data]));
 }
 function bytesToDataUrl(bytes,mime){let s='',ch=0x8000;for(let i=0;i<bytes.length;i+=ch)s+=String.fromCharCode(...bytes.subarray(i,Math.min(i+ch,bytes.length)));return`data:${mime};base64,${btoa(s)}`;}
-function mimeFromName(name){const e=(name.split('.').pop()||'').toLowerCase(),m={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',ogg:'audio/ogg',mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',webm:'video/webm'};return m[e]||'application/octet-stream';}
+function mimeFromName(name){const e=(name.split('.').pop()||'').toLowerCase(),m={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',ogg:'audio/ogg',opus:'audio/opus',oga:'audio/ogg',ogv:'video/ogg',caf:'audio/x-caf',wma:'audio/x-ms-wma',mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',webm:'video/webm'};return m[e]||'application/octet-stream';}
 async function addCompiledCompanion(entries){
  const [archiveResponse,manifestResponse]=await Promise.all([fetch('./Bridge/S2A-Pilot-Bridge-'+BRIDGE_VERSION+'-app.zip',{cache:'no-store'}),fetch('./Bridge/app-files.json?v='+BRIDGE_VERSION,{cache:'no-store'})]);
  if(!archiveResponse.ok||!manifestResponse.ok)throw new Error(tr('S2A Pilot Bridge est indisponible. Vérifiez que tous les fichiers de la PWA ont été déployés.'));
@@ -2244,14 +2244,49 @@ async function addBridgeActPackages(entries,project,encoder){
   entries.push({name:'Bridge/Numeros/'+safeFileName(title)+'.s2apilot.zip',data:new Uint8Array(await archive.arrayBuffer())});
  }
 }
-async function buildProjectPackage(librarySnapshot=false){if(!librarySnapshot&&window.S2ACopilotBeforeExport)await window.S2ACopilotBeforeExport();if(conductType==='manual'&&manualIssues().length)throw new Error(manualIssues().join('\n'));ensureBaseCueInvariant();const title=showTitle.value.trim()||tr('Projet S2A Pilot'),entries=[],project={copilotProjectId,backstageTops:clone(backstageTops),format:'showcue-multimedia-package',version:5,showLayout,conductType,applicationVersion:APP_VERSION,customCueTypes:clone(customCueTypes),cueGroups:clone(cueGroups),pilotTools:clone(pilotTools),minimumBridgeBuild:conductType==='manual'?(cues.some(c=>c.manualKind==='silent')?16002:16001):24,minimumBridgeVersion:conductType==='manual'?'1.6.0':'1.4.5',title,showDuration:roundTenth(projectDuration()),showDurationOverride:Number.isFinite(showDurationOverride)?roundTenth(showDurationOverride):null,cues:[]},assetPaths=new Map();for(let i=0;i<cues.length;i++){const c=cues[i],pc={osc:c.osc||undefined,librarySourceCueId:c.librarySourceCueId||undefined,actPreparation:c.actPreparation?normalizeActPreparation(c.actPreparation):undefined,visualNumber:c.visualNumber===true||undefined,goColor:normalizeGoCueColor(c.goColor)||undefined,cueTypeId:cueTypeIds(c)[0],cueTypeIds:cueTypeIds(c),typeDescriptions:c.typeDescriptions?normalizeTypeDescriptions(c.typeDescriptions):undefined,manualKind:c.manualKind||null,manualDuration:c.manualDuration??null,waitForGo:c.waitForGo===true,id:c.id,parentMusicId:c.parentMusicId||null,relativeTime:Number.isFinite(c.relativeTime)?c.relativeTime:null,index:i+1,time:roundTenth(c.time),name:c.name,description:c.description||'',isBase:!!c.isBase,imagePath:null,mediaActions:[]};if(c.imageDataUrl){const p=`images/${String(i+1).padStart(2,'0')}-${safeFileName(c.imageName||'cue.jpg')}`;entries.push({name:p,data:dataUrlToBytes(c.imageDataUrl)});pc.imagePath=p;}for(const a of(c.mediaActions||[])){if(a.kind==='stopAll'){pc.mediaActions.push({...a,assetKey:undefined});continue;}let p=assetPaths.get(a.assetKey);if(!p){const blob=await getAsset(a.assetKey);if(!blob)throw new Error(`${tr("Média introuvable : ")}${a.name}`);p=`media/${a.id}-${safeFileName(a.name)}`;assetPaths.set(a.assetKey,p);entries.push({name:p,data:new Uint8Array(await blob.arrayBuffer())});}pc.mediaActions.push({...a,path:p,assetKey:undefined});}project.cues.push(pc);}const enc=new TextEncoder(),hasVisualNumbers=conductType==='manual'&&cues.some(c=>c.visualNumber);
+// Export the original bytes with a usable filename, including for old imports
+// whose display name no longer contains the original extension.
+function mediaExportExtension(name){
+ const match=String(name||'').trim().match(/\.([a-z0-9]{1,8})$/i);
+ return match&&mimeFromName('file.'+match[1])!=='application/octet-stream'?match[1]:'';
+}
+function mediaBytesExtension(bytes,kind){
+ const tag=(start,length)=>String.fromCharCode(...bytes.subarray(start,start+length));
+ if((tag(0,4)==='RIFF'||tag(0,4)==='RF64')&&tag(8,4)==='WAVE')return 'wav';
+ if(tag(0,4)==='FORM'&&/^AIF[FC]$/.test(tag(8,4)))return 'aiff';
+ if(tag(0,4)==='fLaC')return 'flac';
+ if(tag(0,4)==='OggS')return 'ogg';
+ if(tag(0,3)==='ID3')return 'mp3';
+ if(tag(4,4)==='ftyp')return /^(M4A |M4B |M4P )$/.test(tag(8,4))||kind==='audio'?'m4a':'mp4';
+ if(bytes[0]===0xff&&(bytes[1]&0xf6)===0xf0)return 'aac';
+ if(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0)return 'mp3';
+ if(bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3)return 'webm';
+ return '';
+}
+async function mediaExportName(action,blob,bytes){
+ let name=safeFileName(action.name||blob.name||tr('Média')).replace(/[. ]+$/g,'');
+ if(mediaExportExtension(name))return name;
+ const stored=blob.name||!action.assetKey?null:await idbGet(ASSET_STORE,action.assetKey);
+ const mimeExtensions={'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/vnd.wave':'wav','audio/aiff':'aiff','audio/x-aiff':'aiff','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/flac':'flac','audio/x-flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/webm':'webm','audio/x-caf':'caf','audio/x-ms-wma':'wma','video/mp4':'mp4','video/quicktime':'mov','video/x-m4v':'m4v','video/webm':'webm','video/ogg':'ogv'};
+ const extension=mediaExportExtension(blob.name||stored?.name)||mediaBytesExtension(bytes,action.kind)||[blob.type,action.mime,stored?.mime].map(mime=>mimeExtensions[String(mime||'').split(';')[0].toLowerCase()]).find(Boolean);
+ if(!extension)throw new Error(tr('Extension du média introuvable : ')+name);
+ return (name||tr('Média'))+'.'+extension;
+}
+function uniqueMediaExportPath(name,entries){
+ const used=new Set(entries.map(entry=>entry.name.normalize('NFC').toLowerCase()));
+ const dot=name.lastIndexOf('.'),base=name.slice(0,dot),extension=name.slice(dot);
+ let path='media/'+name,index=2;
+ while(used.has(path.normalize('NFC').toLowerCase()))path='media/'+base+' ('+(index++)+')'+extension;
+ return path;
+}
+async function buildProjectPackage(librarySnapshot=false){if(!librarySnapshot&&window.S2ACopilotBeforeExport)await window.S2ACopilotBeforeExport();if(conductType==='manual'&&manualIssues().length)throw new Error(manualIssues().join('\n'));ensureBaseCueInvariant();const title=showTitle.value.trim()||tr('Projet S2A Pilot'),entries=[],project={copilotProjectId,backstageTops:clone(backstageTops),format:'showcue-multimedia-package',version:5,showLayout,conductType,applicationVersion:APP_VERSION,customCueTypes:clone(customCueTypes),cueGroups:clone(cueGroups),pilotTools:clone(pilotTools),minimumBridgeBuild:conductType==='manual'?(cues.some(c=>c.manualKind==='silent')?16002:16001):24,minimumBridgeVersion:conductType==='manual'?'1.6.0':'1.4.5',title,showDuration:roundTenth(projectDuration()),showDurationOverride:Number.isFinite(showDurationOverride)?roundTenth(showDurationOverride):null,cues:[]},assetPaths=new Map();for(let i=0;i<cues.length;i++){const c=cues[i],pc={osc:c.osc||undefined,librarySourceCueId:c.librarySourceCueId||undefined,actPreparation:c.actPreparation?normalizeActPreparation(c.actPreparation):undefined,visualNumber:c.visualNumber===true||undefined,goColor:normalizeGoCueColor(c.goColor)||undefined,cueTypeId:cueTypeIds(c)[0],cueTypeIds:cueTypeIds(c),typeDescriptions:c.typeDescriptions?normalizeTypeDescriptions(c.typeDescriptions):undefined,manualKind:c.manualKind||null,manualDuration:c.manualDuration??null,waitForGo:c.waitForGo===true,id:c.id,parentMusicId:c.parentMusicId||null,relativeTime:Number.isFinite(c.relativeTime)?c.relativeTime:null,index:i+1,time:roundTenth(c.time),name:c.name,description:c.description||'',isBase:!!c.isBase,imagePath:null,mediaActions:[]};if(c.imageDataUrl){const p=`images/${String(i+1).padStart(2,'0')}-${safeFileName(c.imageName||'cue.jpg')}`;entries.push({name:p,data:dataUrlToBytes(c.imageDataUrl)});pc.imagePath=p;}for(const a of(c.mediaActions||[])){if(a.kind==='stopAll'){pc.mediaActions.push({...a,assetKey:undefined});continue;}let p=assetPaths.get(a.assetKey);if(!p){const blob=await getAsset(a.assetKey);if(!blob)throw new Error(`${tr("Média introuvable : ")}${a.name}`);const bytes=new Uint8Array(await blob.arrayBuffer()),name=await mediaExportName(a,blob,bytes);p=uniqueMediaExportPath(name,entries);assetPaths.set(a.assetKey,p);entries.push({name:p,data:bytes});}pc.mediaActions.push({...a,path:p,assetKey:undefined});}project.cues.push(pc);}const enc=new TextEncoder(),hasVisualNumbers=conductType==='manual'&&cues.some(c=>c.visualNumber);
  if(librarySnapshot){
   entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project))});
   return {blob:await makeZip(entries),project};
  }
  if(hasVisualNumbers)await addBridgeActPackages(entries,project,enc);
  Object.assign(project,storedManualCueListView());
- await addCompiledCompanion(entries);entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project,null,2))});const pdf=await buildTechnicalPdfBytes();entries.push({name:`documents/${safeFileName(title)}-conduite-technique.pdf`,data:pdf.bytes});entries.push({name:'LISEZ-MOI-Technicien.txt',data:enc.encode((conductType==='manual'?tr(hasVisualNumbers?'Pour Bridge, décompressez ce ZIP et importez ensemble les fichiers numérotés du dossier Bridge/Numeros. Dans QLab, placez le départ sur le premier groupe. Un GO lance chaque numéro.':'Conduite Spectacle : utilisez Bridge 1.6.33 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.')+'\n\n':'')+tr('export.readme',{title,count:project.cues.length}))});return{blob:await makeZip(entries),suggestedName:`${safeFileName(title)}.s2apilot.zip`};}
+ await addCompiledCompanion(entries);entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project,null,2))});const pdf=await buildTechnicalPdfBytes();entries.push({name:`documents/${safeFileName(title)}-conduite-technique.pdf`,data:pdf.bytes});entries.push({name:'LISEZ-MOI-Technicien.txt',data:enc.encode((conductType==='manual'?tr(hasVisualNumbers?'Pour Bridge, décompressez ce ZIP et importez ensemble les fichiers numérotés du dossier Bridge/Numeros. Dans QLab, placez le départ sur le premier groupe. Un GO lance chaque numéro.':'Conduite Spectacle : utilisez Bridge 1.7.0 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.')+'\n\n':'')+tr('export.readme',{title,count:project.cues.length}))});return{blob:await makeZip(entries),suggestedName:`${safeFileName(title)}.s2apilot.zip`};}
 async function decodeVisualNumber(m,entries,fileName,assets){
   if(m.conductType==='manual'||!Array.isArray(m.cues)||!m.cues.length)throw new Error(tr('Choisissez un fichier exporté depuis le mode Numéro visuel.'));
   const children=await decodeProjectCues(m,entries,assets);
@@ -2892,7 +2927,7 @@ const shortcutSpecs=[
  ['next','Cue suivante / avance rapide',[['next','ArrowRight'],['forward','F9']]],
  ['previous','Cue précédente / recul rapide',[['previous','ArrowLeft'],['rewind','F7']]]
 ];
-// Keep the existing storage slots so custom keys from 1.6.33 are preserved.
+// Keep the existing storage slots so custom keys from 1.7.0 are preserved.
 const shortcutSlots=shortcutSpecs.reduce(function(slots,spec){return slots.concat(spec[2]);},[]);
 const shortcutAliases={
  ' ':'Space',Spacebar:'Space',Esc:'Escape',NumpadEnter:'Enter',Left:'ArrowLeft',Right:'ArrowRight',
@@ -3112,16 +3147,11 @@ document.addEventListener('keydown',function(event){
    if(!event.repeat)navigateCue(key==='ArrowLeft'?-1:1);
    return;
   }
-  const control=target?.closest('button,a,label,summary,[role="button"]');
-  const transportTarget=!control||control===playBtn||control.matches('.goSequenceBlock,.goWaveMarker')||
-   (key==='Space'&&control.classList.contains('cueSummary'));
-  if(!locked&&transportTarget&&(key==='Space'||key==='Enter')){
+   if(!locked&&(key==='Space'||key==='Enter')){
    event.preventDefault();event.stopPropagation();
    if(event.repeat)return;
-   const editor=target?.closest('.mediaEditor'),inCue=target?.closest('.cueAccordion');
-   const preview=key==='Space'&&(editor||inCue)?editCuePreviewButton(target):null;
-   if(preview&&!preview.disabled){preview.click();return;}
-   if(key==='Enter')playEditFromCue(editTimelinePosition(editor)).catch(reportTransportError);
+   if(target?.closest('button,[role="button"],summary')===document.activeElement)document.activeElement.blur();
+   if(key==='Enter')playEditFromCue(currentTransportTime()).catch(reportTransportError);
    else if(manualEditSequenceVisible())toggleEditTimeline().catch(reportTransportError);
    else toggleTransportGuarded();
    return;
@@ -3137,15 +3167,10 @@ document.addEventListener('keydown',function(event){
  const emergency=action==='stop'&&key==='Escape'&&!(target&&target.closest('select'));
  if(shortcutInput(target)&&!emergency)return;
  const manual=conductType==='manual';
- if(action==='go'&&!manual)return;
- // Preserve normal activation of other controls with Space and Enter.
- if(key==='Space'||key==='Enter'){
-  const control=target&&target.closest('button,a,label,summary,[role="button"]');
-  if(control&&control!==playBtn&&!control.matches('.showOverviewRow'))return;
-  if(target&&target.closest('.mediaEditor [role="slider"]'))return;
- }
  event.preventDefault();event.stopPropagation();
  if(event.repeat)return;
+ if(target?.closest('button,[role="button"],summary')===document.activeElement)document.activeElement.blur();
+ if(action==='go'&&!manual){if(!transportPlaying)Promise.resolve(playTransport()).catch(reportTransportError);return;}
  if(action==='next'||action==='previous')startCueShortcut(shortcutPressId(event,key),action==='next'?1:-1);
  else if(action==='stop')fadeOutAndStop();
  else if(mediaAction)routePilotMediaAction(mediaAction);
@@ -3162,6 +3187,11 @@ document.addEventListener('keyup',function(event){
  cancelCueShortcut();
  if(!hold.long&&!shortcutModified(event)&&canUseCueShortcut(hold))navigateCue(hold.direction);
 },true);
+document.addEventListener('click',function(event){
+ if(!event.detail||pilotDialogOpen())return;
+ const button=event.target instanceof Element&&event.target.closest('button,[role="button"],summary');
+ if(button&&document.activeElement===button&&!shortcutInput(button))button.blur();
+});
 window.addEventListener('blur',cancelCueShortcut);
 document.addEventListener('visibilitychange',cancelCueShortcut);
 playBtn.addEventListener('click',function(){
@@ -5935,7 +5965,7 @@ if(typeof ResizeObserver==='function'){
 }
 
 // This manifest is requested from the network, outside the service-worker cache.
-const APP_VERSION='1.11.10',BRIDGE_VERSION='1.6.33';document.querySelector('.appVersion').textContent='Version '+APP_VERSION+' bêta';let lastVersionCheck=0,versionCheckRunning=false;
+const APP_VERSION='1.11.13',BRIDGE_VERSION='1.7.0';document.querySelector('.appVersion').textContent='Version '+APP_VERSION+' bêta';let lastVersionCheck=0,versionCheckRunning=false;
 const updateNotice=document.createElement('div');updateNotice.id='updateNotice';updateNotice.hidden=true;updateNotice.setAttribute('role','status');const updateText=document.createElement('span'),updateButton=document.createElement('button'),updateSummary=document.createElement('p');updateSummary.className='updateSummary';updateSummary.hidden=true;updateButton.type='button';updateButton.textContent=tr('Ouvrir la nouvelle version');updateText.className='updateVersionText';const updateContent=document.createElement('div');updateContent.className='updateContent';updateContent.append(updateText,updateSummary);updateNotice.append(updateContent,updateButton);const updateMain=document.querySelector('main');updateMain.insertBefore(updateNotice,updateMain.firstChild);
 function updateVersionButton(){const b=document.getElementById('updateNotice')?.querySelector('button');if(!b)return;b.disabled=locked||transportPlaying;b.title=b.disabled?tr('Quitter le mode Show et mettre la lecture en pause pour actualiser.'):'';}
 function versionIsNewer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i];}return false;}
@@ -6580,64 +6610,7 @@ document.addEventListener('visibilitychange',()=>{
 
 window.S2ACopilotTops={get:()=>clone(backstageTops),set:(projectId,tops)=>{if(projectId!==copilotProjectId)return;const normalized=normalizeBackstageTops(tops);if(JSON.stringify(normalized)!==JSON.stringify(backstageTops)){backstageTops=normalized;scheduleAutosave();}}};
 
-// BEGIN EMBEDDED TECHNICAL PREVIEW
-window.S2ATechnicalPreview=(()=>{
-// Lightweight preview for this application's own drawing instructions.
-// The PDF download and the SVG pages use the same page layout, text and JPEGs.
-const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-const color=values=>`rgb(${values.map(v=>Math.round(Number(v)*255)).join(',')})`;
-function jpegUrl(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/jpeg;base64,'+btoa(binary);}
-function svgPage(page,index,title){
- let fill='#000',stroke='#000',width=.7,clipId=null;const drawing=[];
- for(const raw of page.content.split('\n')){
-  const line=raw.trim();if(!line)continue;
-  let match;
-  if(line==='q'||line==='Q'){clipId=null;continue;}
-  if((match=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) (rg|RG)$/))){if(match[4]==='rg')fill=color(match.slice(1,4));else stroke=color(match.slice(1,4));continue;}
-  if((match=line.match(/^BT \/(F[12]) ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <([A-F\d]*)> Tj ET$/))){
-   const bytes=Uint8Array.from(match[5].match(/../g)||[],v=>parseInt(v,16));
-   const text=new TextDecoder('windows-1252').decode(bytes);
-   drawing.push(`<text x="${match[3]}" y="${-Number(match[4])}" transform="scale(1 -1)" font-family="Arial,Helvetica,sans-serif" font-size="${match[2]}" font-weight="${match[1]==='F2'?700:400}" fill="${fill}">${escapeXml(text)}</text>`);continue;
-  }
-  if((match=line.match(/^([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re ([fS])$/))){drawing.push(`<rect x="${match[1]}" y="${match[2]}" width="${match[3]}" height="${match[4]}" fill="${match[5]==='f'?fill:'none'}" stroke="${match[5]==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;}
-  if((match=line.match(/^q ([-\d.]+) 0 0 ([-\d.]+) ([-\d.]+) ([-\d.]+) cm \/Im(\d+) Do Q$/))){
-   const image=page.images[Number(match[5])-1];if(!image)throw new Error(tr('Visuel de conduite manquant'));
-   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${jpegUrl(image.bytes)}" preserveAspectRatio="none"/>`;
-   drawing.push(clipId?`<g clip-path="url(#${clipId})">${imageSvg}</g>`:imageSvg);continue;
-  }
-  if(/\b(?:m|l|c|h)\b/.test(line)){
-   const tokens=line.split(/\s+/),path=[];let args=[],paint=null,clipping=false;
-   for(const token of tokens){
-    if(/^-?\d+(?:\.\d+)?$/.test(token)){args.push(token);continue;}
-    if(token==='w'){width=Number(args.pop());args=[];continue;}
-    if(['m','l','c'].includes(token)){path.push(({m:'M',l:'L',c:'C'})[token]+args.join(' '));args=[];continue;}
-    if(token==='h'){path.push('Z');continue;}
-    if(token==='W'){clipping=true;continue;}
-    if(token==='f'||token==='S')paint=token;
-   }
-   if(clipping){clipId=`pdf-clip-${index}-${drawing.length}`;drawing.push(`<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}"/></clipPath></defs>`);continue;}
-   if(!paint)throw new Error(tr('Dessin de conduite non reconnu'));
-   drawing.push(`<path d="${path.join(' ')}" fill="${paint==='f'?fill:'none'}" stroke="${paint==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;
-  }
-  throw new Error(tr('Instruction de conduite non reconnue'));
- }
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842" role="img" aria-label="${escapeXml(tr('Page {page} sur {total}',{page:index+1,total:page.totalPages})+' — '+title)}"><title>${escapeXml(`${tr('Conduite technique')} — ${title} — page ${index+1}`)}</title><rect width="595" height="842" fill="white"/><g transform="translate(0 842) scale(1 -1)">${drawing.join('')}</g></svg>`;
-}
-function mountTechnicalPreview(pages,title,controls){
- const {container,minus,plus,label,fit}=controls;let zoom=1,disposed=false;
- const fragment=document.createDocumentFragment(),elements=[];
- pages.forEach((page,index)=>{const element=document.createElement('article');element.className='pdfPreviewPage';element.setAttribute('aria-label',tr('Page {page} sur {total}',{page:index+1,total:pages.length}));element.innerHTML=svgPage({...page,totalPages:pages.length},index,title);elements.push(element);fragment.append(element);});
- container.replaceChildren(fragment);
- function layout(){if(disposed)return;const padding=parseFloat(getComputedStyle(container).paddingLeft)*2,baseWidth=Math.min(794,Math.max(100,container.clientWidth-padding));for(const element of elements)element.style.width=`${Math.round(baseWidth*zoom)}px`;label.textContent=`${Math.round(zoom*100)} %`;minus.disabled=zoom<=1;plus.disabled=zoom>=3;}
- function change(value){const old=zoom;zoom=Math.max(1,Math.min(3,value));layout();container.scrollTop=container.scrollTop*zoom/old;}
- const zoomOut=()=>change(zoom-.25),zoomIn=()=>change(zoom+.25),fitPage=()=>{change(1);container.scrollLeft=0;};
- minus.addEventListener('click',zoomOut);plus.addEventListener('click',zoomIn);fit.addEventListener('click',fitPage);
- const observer=new ResizeObserver(layout);observer.observe(container);layout();
- return()=>{disposed=true;observer.disconnect();minus.removeEventListener('click',zoomOut);plus.removeEventListener('click',zoomIn);fit.removeEventListener('click',fitPage);container.replaceChildren();elements.length=0;};
-}
 
-return {mountTechnicalPreview};})();
-// END EMBEDDED TECHNICAL PREVIEW
 
 // Project toolbox. The plan and checklist travel with the project manifest.
 function toolClamp(value,min,max,fallback){
@@ -9501,3 +9474,62 @@ window.S2APilotDiagnosticContext=()=>{
   video:actions.filter(item=>item.action.kind==='video').length};
 };
 initPilotToolbox();
+
+// BEGIN EMBEDDED TECHNICAL PREVIEW
+window.S2ATechnicalPreview=(()=>{
+// Lightweight preview for this application's own drawing instructions.
+// The PDF download and the SVG pages use the same page layout, text and JPEGs.
+const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const color=values=>`rgb(${values.map(v=>Math.round(Number(v)*255)).join(',')})`;
+function jpegUrl(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/jpeg;base64,'+btoa(binary);}
+function svgPage(page,index,title){
+ let fill='#000',stroke='#000',width=.7,clipId=null;const drawing=[];
+ for(const raw of page.content.split('\n')){
+  const line=raw.trim();if(!line)continue;
+  let match;
+  if(line==='q'||line==='Q'){clipId=null;continue;}
+  if((match=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) (rg|RG)$/))){if(match[4]==='rg')fill=color(match.slice(1,4));else stroke=color(match.slice(1,4));continue;}
+  if((match=line.match(/^BT \/(F[12]) ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <([A-F\d]*)> Tj ET$/))){
+   const bytes=Uint8Array.from(match[5].match(/../g)||[],v=>parseInt(v,16));
+   const text=new TextDecoder('windows-1252').decode(bytes);
+   drawing.push(`<text x="${match[3]}" y="${-Number(match[4])}" transform="scale(1 -1)" font-family="Arial,Helvetica,sans-serif" font-size="${match[2]}" font-weight="${match[1]==='F2'?700:400}" fill="${fill}">${escapeXml(text)}</text>`);continue;
+  }
+  if((match=line.match(/^([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re ([fS])$/))){drawing.push(`<rect x="${match[1]}" y="${match[2]}" width="${match[3]}" height="${match[4]}" fill="${match[5]==='f'?fill:'none'}" stroke="${match[5]==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;}
+  if((match=line.match(/^q ([-\d.]+) 0 0 ([-\d.]+) ([-\d.]+) ([-\d.]+) cm \/Im(\d+) Do Q$/))){
+   const image=page.images[Number(match[5])-1];if(!image)throw new Error(tr('Visuel de conduite manquant'));
+   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${jpegUrl(image.bytes)}" preserveAspectRatio="none"/>`;
+   drawing.push(clipId?`<g clip-path="url(#${clipId})">${imageSvg}</g>`:imageSvg);continue;
+  }
+  if(/\b(?:m|l|c|h)\b/.test(line)){
+   const tokens=line.split(/\s+/),path=[];let args=[],paint=null,clipping=false;
+   for(const token of tokens){
+    if(/^-?\d+(?:\.\d+)?$/.test(token)){args.push(token);continue;}
+    if(token==='w'){width=Number(args.pop());args=[];continue;}
+    if(['m','l','c'].includes(token)){path.push(({m:'M',l:'L',c:'C'})[token]+args.join(' '));args=[];continue;}
+    if(token==='h'){path.push('Z');continue;}
+    if(token==='W'){clipping=true;continue;}
+    if(token==='f'||token==='S')paint=token;
+   }
+   if(clipping){clipId=`pdf-clip-${index}-${drawing.length}`;drawing.push(`<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}"/></clipPath></defs>`);continue;}
+   if(!paint)throw new Error(tr('Dessin de conduite non reconnu'));
+   drawing.push(`<path d="${path.join(' ')}" fill="${paint==='f'?fill:'none'}" stroke="${paint==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;
+  }
+  throw new Error(tr('Instruction de conduite non reconnue'));
+ }
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842" role="img" aria-label="${escapeXml(tr('Page {page} sur {total}',{page:index+1,total:page.totalPages})+' — '+title)}"><title>${escapeXml(`${tr('Conduite technique')} — ${title} — page ${index+1}`)}</title><rect width="595" height="842" fill="white"/><g transform="translate(0 842) scale(1 -1)">${drawing.join('')}</g></svg>`;
+}
+function mountTechnicalPreview(pages,title,controls){
+ const {container,minus,plus,label,fit}=controls;let zoom=1,disposed=false;
+ const fragment=document.createDocumentFragment(),elements=[];
+ pages.forEach((page,index)=>{const element=document.createElement('article');element.className='pdfPreviewPage';element.setAttribute('aria-label',tr('Page {page} sur {total}',{page:index+1,total:pages.length}));element.innerHTML=svgPage({...page,totalPages:pages.length},index,title);elements.push(element);fragment.append(element);});
+ container.replaceChildren(fragment);
+ function layout(){if(disposed)return;const padding=parseFloat(getComputedStyle(container).paddingLeft)*2,baseWidth=Math.min(794,Math.max(100,container.clientWidth-padding));for(const element of elements)element.style.width=`${Math.round(baseWidth*zoom)}px`;label.textContent=`${Math.round(zoom*100)} %`;minus.disabled=zoom<=1;plus.disabled=zoom>=3;}
+ function change(value){const old=zoom;zoom=Math.max(1,Math.min(3,value));layout();container.scrollTop=container.scrollTop*zoom/old;}
+ const zoomOut=()=>change(zoom-.25),zoomIn=()=>change(zoom+.25),fitPage=()=>{change(1);container.scrollLeft=0;};
+ minus.addEventListener('click',zoomOut);plus.addEventListener('click',zoomIn);fit.addEventListener('click',fitPage);
+ const observer=new ResizeObserver(layout);observer.observe(container);layout();
+ return()=>{disposed=true;observer.disconnect();minus.removeEventListener('click',zoomOut);plus.removeEventListener('click',zoomIn);fit.removeEventListener('click',fitPage);container.replaceChildren();elements.length=0;};
+}
+
+return {mountTechnicalPreview};})();
+// END EMBEDDED TECHNICAL PREVIEW

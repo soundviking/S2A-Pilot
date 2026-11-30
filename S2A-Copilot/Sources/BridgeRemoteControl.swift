@@ -1,5 +1,62 @@
 import Foundation
 
+// Local rehearsal controls always address the displayed root, never the workspace.
+enum BridgeTransportAction: String, Decodable { case play, restart, seek }
+struct BridgeTransportRequest: Decodable {
+    let workspaceID: String
+    let cueID: String
+    let action: BridgeTransportAction
+    let position: Double?
+}
+enum BridgeTransportScript {
+    enum InvalidRequest: Error { case position }
+    static func make(_ request: BridgeTransportRequest) throws -> String {
+        let workspace = try BridgeRemoteScript.quotedID(request.workspaceID)
+        let cue = try BridgeRemoteScript.quotedID(request.cueID)
+        let operation: String
+        switch request.action {
+        case .play:
+            operation = """
+            if (running of targetCue) and not (paused of targetCue) then
+                pause targetCue
+            else
+                start targetCue
+            end if
+            """
+        case .restart:
+            operation = """
+            stop targetCue
+            load (targetCue) time 0
+            set playback position of targetList to targetCue
+            """
+        case .seek:
+            guard let position = request.position, position.isFinite, position >= 0, position <= 864000 else {
+                throw InvalidRequest.position
+            }
+            let time = String(format:"%.3f",locale:Locale(identifier:"en_US_POSIX"),position)
+            operation = """
+            set wasPlaying to ((running of targetCue) and not (paused of targetCue))
+            load (targetCue) time \(time)
+            if wasPlaying then start targetCue
+            """
+        }
+        return """
+        if application id "com.figure53.QLab.5" is not running then error "QLAB_NOT_RUNNING"
+        tell application id "com.figure53.QLab.5"
+            set matches to workspaces whose unique id is \(workspace)
+            if (count of matches) is not 1 then error "WORKSPACE_UNAVAILABLE"
+            set w to first item of matches
+            set targetList to current cue list of w
+            set rootIDs to uniqueID of cues of targetList
+            if rootIDs does not contain \(cue) then error "BRIDGE_TRANSPORT_TARGET"
+            set targetCue to cue id \(cue) of w
+            \(operation)
+            return "S2A_TRANSPORT_OK"
+        end tell
+        """
+    }
+}
+
 enum BridgeRemoteAction: String, Decodable {
     case go, play, next, previous, select
 }

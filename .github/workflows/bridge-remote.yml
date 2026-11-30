@@ -24,6 +24,8 @@ jobs:
           python3 tools/test-bridge-native-ci.py
           node tools/test-bridge-finish.cjs
           npm install --prefix "$RUNNER_TEMP/bridge-ui-test" --no-audit --no-fund jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-transport.cjs
+          NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-presence.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-countdown.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-follow.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-time-editor.cjs
@@ -41,9 +43,11 @@ jobs:
             osacompile -o "${script%.applescript}.scpt" "$script"
           done
       - name: Package Bridge
-        run: python3 tools/package-bridge-remote.py
+        run: |
+          python3 tools/package-bridge-remote.py
+          python3 tools/package-pilot-transport.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Bridge-1.6.33
+          name: Pilot-1.11.13-Bridge-1.7.0
           path: dist/bridge-remote/
           retention-days: 14

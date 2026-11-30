@@ -5302,5 +5302,35 @@
     "en": "TC offline on this device",
     "es": "TC sin conexión en este dispositivo",
     "de": "TC auf diesem Gerät offline"
+  },
+  "Extension du média introuvable : ": {
+    "en": "Media extension unavailable: ",
+    "es": "Extensión del medio no disponible: ",
+    "de": "Dateiendung des Mediums nicht verfügbar: "
+  },
+  "Contrôle QLab": {
+    "en": "QLab control",
+    "es": "Control QLab",
+    "de": "QLab-Steuerung"
+  },
+  "10 secondes avant ce repère": {
+    "en": "10 seconds before this marker",
+    "es": "10 segundos antes de este marcador",
+    "de": "10 Sekunden vor dieser Markierung"
+  },
+  "Commande QLab non exécutée. Vérifiez la connexion et réessayez.": {
+    "en": "QLab command not executed. Check the connection and try again.",
+    "es": "Comando QLab no ejecutado. Comprueba la conexión e inténtalo de nuevo.",
+    "de": "QLab-Befehl nicht ausgeführt. Verbindung prüfen und erneut versuchen."
+  },
+  "Conduite Spectacle : utilisez Bridge 1.7.0 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.": {
+    "en": "Show rundown: use Bridge 1.7.0 beta included in this ZIP. Bridge 1.4.5 does not support Show mode.",
+    "es": "Guion de espectáculo: usa Bridge 1.7.0 beta incluido en este ZIP. Bridge 1.4.5 no admite el modo Espectáculo.",
+    "de": "Show-Ablauf: Verwende die in diesem ZIP enthaltene Bridge 1.7.0 Beta. Bridge 1.4.5 unterstützt den Show-Modus nicht."
+  },
+  "{count} écran(s) connecté(s)": {
+    "en": "{count} connected screen(s)",
+    "es": "{count} pantalla(s) conectada(s)",
+    "de": "{count} verbundene Anzeige(n)"
   }
 }

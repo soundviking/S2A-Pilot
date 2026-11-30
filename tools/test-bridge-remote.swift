@@ -36,5 +36,24 @@ import Foundation
         do { _ = try BridgeRemoteScript.make(action:.play,workspace:"workspace",expectedPlayhead:"cue",active:""); preconditionFailure("Play must not launch a fresh cue") }
         catch BridgeRemoteScript.InvalidRequest.noActiveCue {}
         print("PASS remote: duplicate IDs, shared 500ms GO guard, fixed workspace, playhead race checks, root selection and identifier rejection")
+        for action in [BridgeTransportAction.play,.restart,.seek] {
+            let command = BridgeTransportRequest(workspaceID:"workspace",cueID:"number",action:action,position:45.125)
+            let script = try BridgeTransportScript.make(command)
+            precondition(script.contains("cue id \"number\" of w"))
+            precondition(!script.contains("pause w") && !script.contains("start w") && !script.contains("stop w"))
+            precondition(script.contains("rootIDs does not contain"))
+            if action == .seek { precondition(script.contains("time 45.125") && script.contains("if wasPlaying then start targetCue")) }
+            if CommandLine.arguments.count > 1 {
+                let root = URL(fileURLWithPath:CommandLine.arguments[1])
+                try script.write(to:root.appendingPathComponent("remote-transport-"+action.rawValue+".applescript"),atomically:true,encoding:.utf8)
+            }
+        }
+        for value in [-1.0,Double.nan,Double.infinity,864001] {
+            do {
+                _ = try BridgeTransportScript.make(BridgeTransportRequest(workspaceID:"workspace",cueID:"number",action:.seek,position:value))
+                preconditionFailure("Invalid seek accepted")
+            } catch BridgeTransportScript.InvalidRequest.position {}
+        }
+        print("PASS transport: target-only play/pause/restart, timeline loads and invalid seeks")
     }
 }

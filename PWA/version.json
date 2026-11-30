@@ -1,11 +1,11 @@
 {
-  "version": "1.11.10",
+  "version": "1.11.13",
   "releaseNotes": {
-    "fr": "Suivi Live uniquement au GO ou au changement de cue active : la sélection et le défilement restent libres.",
-    "en": "Live follow only on GO or active cue changes: selection and manual scrolling remain free.",
-    "es": "Seguimiento Live solo con GO o al cambiar la cue activa: selección y desplazamiento libres.",
-    "de": "Live folgt nur bei GO oder aktivem Cue-Wechsel: Auswahl und manuelles Scrollen bleiben frei."
+    "fr": "Bridge 1.7.0 intégré : contrôle QLab depuis la timeline et réglages Copilot corrigés. Extensions des exports et raccourcis préservés.",
+    "en": "Bridge 1.7.0 included: QLab timeline control and corrected Copilot settings. Export extensions and keyboard shortcuts preserved.",
+    "es": "Bridge 1.7.0 incluido: control QLab desde la línea de tiempo y ajustes Copilot corregidos. Extensiones y atajos conservados.",
+    "de": "Bridge 1.7.0 enthalten: QLab-Steuerung über die Zeitleiste und korrigierte Copilot-Einstellungen. Dateiendungen und Tastenkürzel bleiben erhalten."
   },
   "channel": "beta",
-  "revision": "live-follow-go-only"
+  "revision": "bridge-transport-and-copilot-presence"
 }

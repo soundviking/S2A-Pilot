@@ -2,6 +2,8 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),args=new URLSearchParams(location.hash.slice(1)),id=args.get('s'),invite=args.get('i');
 let viewer=null,latest=null,received=0,terminal=false,signature='',timelineSignature='',lastPosition=0,editingTop=null,pollBusy=false,pollTimer=null,connectionLost=false,failures=0;
+function connectionID(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');}
+let clientId=connectionID(),leaving=false,readController=null,joinInfoTimer=null;
 const pinText=key=>window.S2AStrings?.text(key)||key;
 for(const node of document.querySelectorAll('[data-pin-i18n]'))node.textContent=pinText(node.dataset.pinI18n);
 const storageKey='s2a-copilot-view-'+id;
@@ -51,14 +53,14 @@ function connection(mode){
  indicator.title=mode==='connected'?'Synchronisé avec Pilot':mode==='disconnected'?'Connexion interrompue — conduite conservée, suivi local':'Tentative de reconnexion — conduite conservée, suivi local';
 }
 async function api(action,credential,body){
- const controller=new AbortController();
+ const controller=new AbortController();if(action==='read')readController=controller;
  let timedOut=false;
  const timer=setTimeout(()=>{timedOut=true;controller.abort();},12000);
- try{const response=await fetch('api.php?action='+action,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+credential},body:JSON.stringify({id,...body}),signal:controller.signal}).catch(error=>{
+ try{const response=await fetch('api.php?action='+action,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+credential},body:JSON.stringify({id,clientId,...body}),signal:controller.signal}).catch(error=>{
   window.S2APilotDiagnostics?.relay?.(action,null,timedOut?'timeout':'network',error);
   throw error;
  });
- if(response.status>=500)window.S2APilotDiagnostics?.relay?.(action,response.status,undefined,undefined,response.headers.get('X-Pilot-Relay-Cause'));let data;try{data=await response.json();}catch{const e=new Error('Le serveur ne renvoie pas la réponse Copilot attendue.');e.status=response.status;e.relayConfirmed=false;e.securityRule=(response.headers.get('blocked-by-security-rule')||'').slice(0,80);e.requestId=(response.headers.get('cf-ray')||'').slice(0,80);throw e;}if(!response.ok){const e=new Error(data.error||'Connexion interrompue.');e.status=response.status;e.relayConfirmed=typeof data.error==='string';throw e;}window.S2APilotDiagnostics?.relayRecovered?.(action);return data;}finally{clearTimeout(timer);}
+ if(response.status>=500)window.S2APilotDiagnostics?.relay?.(action,response.status,undefined,undefined,response.headers.get('X-Pilot-Relay-Cause'));let data;try{data=await response.json();}catch{const e=new Error('Le serveur ne renvoie pas la réponse Copilot attendue.');e.status=response.status;e.relayConfirmed=false;e.securityRule=(response.headers.get('blocked-by-security-rule')||'').slice(0,80);e.requestId=(response.headers.get('cf-ray')||'').slice(0,80);throw e;}if(!response.ok){const e=new Error(data.error||'Connexion interrompue.');e.status=response.status;e.relayConfirmed=typeof data.error==='string';throw e;}window.S2APilotDiagnostics?.relayRecovered?.(action);return data;}finally{clearTimeout(timer);if(readController===controller)readController=null;}
 }
 function clock(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
 function topClock(t){t=Math.max(0,Math.round(t*10)/10);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')+(t%1?'.'+Math.round(t*10)%10:'');}
@@ -99,7 +101,7 @@ function paintRemote(state,stale){
  $('phoneRemote').hidden=!active;
  $('copilotModeLabel').hidden=!viewer||active;
  if(viewer&&!$('copilotMode').matches(':focus'))$('copilotMode').value=latest?.role||viewer.role||'technician';
- $('copilotMode').querySelector('option[value=remote]').disabled=!!state.bridge&&!state.remoteCapable;
+ const remoteOption=$('copilotMode').querySelector('option[value=remote]');remoteOption.hidden=remoteOption.disabled=!state.remoteEnabled||stale||!!state.bridge&&!state.remoteCapable;
  if(!active)return;
  const result=pendingRemote&&(latest?.commands||[]).find(command=>command.id===pendingRemote.id);
  if(result&&['done','rejected','expired','guarded'].includes(result.status)){
@@ -650,10 +652,10 @@ function paint(){
  if(backstage)layoutTopMarkers(tops,activeTopForLayout,nextTopForLayout,duration);
 }
 async function poll(){
- if(terminal||!viewer||pollBusy)return;pollBusy=true;if(connectionLost)connection(navigator.onLine===false?'disconnected':'reconnecting');let failed=false;
+ if(terminal||leaving||!viewer||pollBusy)return;pollBusy=true;if(connectionLost)connection(navigator.onLine===false?'disconnected':'reconnecting');let failed=false;
  try{const started=performance.now(),data=await api('read',viewer.token,{});rememberViewer(data.expires);diagnostics.received++;diagnostics.lastRoundTripMs=Math.round(performance.now()-started);diagnostics.lastSnapshotAge=Math.max(0,Number(data.age)||0);if(connectionLost)diagnostic('reconnected',{roundTripMs:diagnostics.lastRoundTripMs});data.age=diagnostics.lastSnapshotAge+(performance.now()-started)/2000;latest=data;received=performance.now();connectionLost=false;failures=0;paint();}
  catch(e){failed=true;diagnostics.failures++;diagnostic(e.name==='AbortError'?'timeout':e.status?'http_error':'network_error',{status:e.status||0,securityRule:e.securityRule||'',requestId:e.requestId||''});if(e.relayConfirmed&&(e.status===403||e.status===410)){forgetViewer();terminal=true;latest=null;connectionLost=false;connection('disconnected');$('status').hidden=false;$('show').hidden=true;$('title').hidden=true;$('remoteTransport').hidden=true;$('remoteNextCue').hidden=true;$('remoteActiveGroup').hidden=true;$('backstageCountdown').hidden=true;$('backstageTools').hidden=true;$('topDialog').close();if(isRemote()){paintRemote({},true);remoteFeedback(e.message,true);}status(e.message,true);}else{connectionLost=true;failures++;connection('disconnected');if(latest)paint();else status('Connexion interrompue — reconnexion automatique…',true);}}
- finally{pollBusy=false;if(!terminal)pollTimer=setTimeout(poll,failed?Math.min(4000,750*2**Math.min(3,failures-1)):document.hidden?1000:isRemote()?250:500);}
+ finally{pollBusy=false;if(!terminal&&!leaving)pollTimer=setTimeout(poll,failed?Math.min(4000,750*2**Math.min(3,failures-1)):document.hidden?1000:isRemote()?250:500);}
 }
 function refresh(){clearTimeout(pollTimer);poll();}
 window.addEventListener('online',refresh);
@@ -706,18 +708,41 @@ $('deleteTop').onclick=async()=>{
  if(!editingTop||!confirm('Supprimer ce Top pour tous les écrans Backstage ?'))return;$('deleteTop').disabled=true;
  try{await api('delete_top',viewer.token,{top:editingTop.id,revision:Number(editingTop.revision)});$('topDialog').close();refresh();}catch(e){$('topError').textContent=e.message;refresh();}finally{$('deleteTop').disabled=false;}
 };
+function setJoinRoles(roles){
+ const selected=$('join').querySelector('input[name=role]:checked');
+ for(const input of $('join').querySelectorAll('input[name=role]')){
+  const available=roles.includes(input.value);input.disabled=!available;input.closest('label').hidden=!available;
+ }
+ if(!selected||selected.disabled){const first=$('join').querySelector('input[name=role]:not(:disabled)');if(first)first.checked=true;}
+ updateJoinPin();
+}
+async function refreshJoinInfo(){
+ clearTimeout(joinInfoTimer);if(viewer||terminal||leaving||!invitation||!globalThis.document)return;
+ try{const info=await api('session_info',invitation,{});if(!viewer&&!terminal&&!leaving&&globalThis.document)setJoinRoles(info.roles||['technician','backstage']);}
+ catch{if(!viewer&&!terminal&&!leaving&&globalThis.document)setJoinRoles(['technician','backstage']);}
+ finally{if(!viewer&&!terminal&&!leaving&&globalThis.document)joinInfoTimer=setTimeout(refreshJoinInfo,1000);}
+}
+function leavePage(){
+ if(leaving)return;leaving=true;clearTimeout(pollTimer);clearTimeout(joinInfoTimer);readController?.abort();
+ if(!viewer||terminal)return;
+ const body=JSON.stringify({id,clientId,token:viewer.token});
+ try{if(navigator.sendBeacon?.('api.php?action=leave',new Blob([body],{type:'application/json'})))return;}catch{}
+ try{fetch('api.php?action=leave',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});}catch{}
+}
+window.addEventListener('pagehide',leavePage);
+window.addEventListener('pageshow',()=>{if(leaving){leaving=false;clientId=connectionID();if(viewer)refresh();else refreshJoinInfo();}});
 function updateJoinPin(){
  const remote=$('join').querySelector('input[name=role]:checked').value==='remote';
  $('joinPinField').hidden=!remote;$('joinRemotePin').required=remote;
  if(!remote)$('joinRemotePin').value='';
 }
-$('join').addEventListener('change',updateJoinPin);updateJoinPin();
+$('join').addEventListener('change',updateJoinPin);setJoinRoles(['technician','backstage']);
 $('join').addEventListener('submit',async event=>{
  event.preventDefault();const button=$('join').querySelector('button');button.disabled=true;
- try{viewer=await api('join',invitation,{name:$('name').value.trim(),role:$('join').querySelector('input[name="role"]:checked').value,remotePin:$('joinRemotePin').value});try{sessionStorage.setItem(storageKey,JSON.stringify(viewer));}catch{}rememberViewer(viewer.expires);$('joinRemotePin').value='';$('join').hidden=true;document.body.classList.remove('isJoining');connection('connecting');poll();}catch(error){status(error.message,true);}finally{button.disabled=false;}
+ try{viewer=await api('join',invitation,{name:$('name').value.trim(),role:$('join').querySelector('input[name="role"]:checked').value,remotePin:$('joinRemotePin').value});try{sessionStorage.setItem(storageKey,JSON.stringify(viewer));}catch{}rememberViewer(viewer.expires);$('joinRemotePin').value='';clearTimeout(joinInfoTimer);$('join').hidden=true;document.body.classList.remove('isJoining');connection('connecting');poll();}catch(error){status(error.message,true);}finally{button.disabled=false;}
 });
 const deck=document.createElement('div');deck.id='stickyDeck';const main=document.querySelector('main');main.prepend(deck);deck.append(document.querySelector('header'),$('title'),$('copilotModeLabel'),$('phoneRemote'),$('remoteActiveGroup'),$('remoteTransport'),$('remoteNextCue'),$('remoteListTools'),$('backstageTools'));$('title').hidden=true;$('remoteTransport').hidden=true;
 $('connectionIndicator').onclick=async()=>{const report=JSON.stringify(window.S2ACopilotDiagnostics(),null,2);try{await navigator.clipboard.writeText(report);$('connectionIndicator').title='Diagnostic copié';}catch{alert('Diagnostic : '+diagnostics.received+' réponses, '+diagnostics.failures+' erreurs. Dernier délai : '+diagnostics.lastRoundTripMs+' ms. Dernier âge Pilot : '+diagnostics.lastSnapshotAge.toFixed(1)+' s.');}};
-if(!id||(!invitation&&!viewer))status('Lien incomplet. Scannez le QR code affiché dans Pilot.',true);else if(viewer){connection('connecting');poll();}else{connection('joining');document.body.classList.add('isJoining');$('join').hidden=false;status('Indiquez votre nom et votre rôle.');}
-setInterval(paint,50);document.addEventListener('visibilitychange',()=>{if(!document.hidden){paint();refresh();}});
+if(!id||(!invitation&&!viewer))status('Lien incomplet. Scannez le QR code affiché dans Pilot.',true);else if(viewer){connection('connecting');poll();}else{connection('joining');document.body.classList.add('isJoining');$('join').hidden=false;status('Indiquez votre nom et votre rôle.');refreshJoinInfo();}
+setInterval(paint,50);document.addEventListener('visibilitychange',()=>{if(!document.hidden){paint();if(viewer)refresh();else refreshJoinInfo();}});
 })();

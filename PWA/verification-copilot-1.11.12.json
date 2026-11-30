@@ -1,0 +1,15 @@
+{
+  "php": "8.3",
+  "sqlite": true,
+  "connected_members": true,
+  "multiple_tabs": true,
+  "leave_and_timeout": true,
+  "remote_default_off": true,
+  "server_role_enforcement": true,
+  "bridge_permission": true,
+  "real_browser_close": true,
+  "real_browser_multitab": true,
+  "pilot": "1.11.12",
+  "bridge_sources": "1.7.0",
+  "bridge_native_build": "pending approval for macOS compilation"
+}

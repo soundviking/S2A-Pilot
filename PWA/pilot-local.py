@@ -26,7 +26,7 @@ VIEWER = {
     '/diagnostics/report.js', '/i18n-catalog.js',
 }
 HOST = 'localhost:8092'
-LOCAL_ACTIONS = {'health', 'join', 'read', 'command', 'set_role', 'add_top', 'update_top', 'delete_top'}
+LOCAL_ACTIONS = {'health', 'session_info', 'leave', 'join', 'read', 'command', 'set_role', 'add_top', 'update_top', 'delete_top'}
 PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, (
     '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'
 )))
