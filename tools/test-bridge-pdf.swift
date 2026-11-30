@@ -1,23 +1,23 @@
 import Foundation
-import PDFKit
 
-@main struct PDFTests {
+@main struct PDFPayloadTests {
     static func main() throws {
-        let first = ShowCueProject.Cue(index:1,time:0,type:nil,name:"Début — Mégane",description:"Musique et lumière : entrée de l’artiste.",isBase:nil,imagePath:nil,mediaActions:nil)
-        let long = ShowCueProject.Cue(index:2,time:59.125,type:nil,name:"Cue modifiée",description:String(repeating:"Longue consigne lisible avec accents : scène et éclairage. ",count:900)+"FINCONSIGNE",isBase:nil,imagePath:nil,mediaActions:nil)
-        let last = ShowCueProject.Cue(index:3,time:123,type:nil,name:"Sortie finale",description:"Texte actuel Bridge",isBase:nil,imagePath:nil,mediaActions:nil)
-        let show = SavedShowCue(groupID:"selected",mediaID:nil,audioID:nil,title:"Numéro sélectionné",cues:[last,first,long],imagePaths:[:],importedAt:Date(),showDuration:150)
-        let bytes = try BridgeRundownPDF.data(show:show,title:"Numéro sélectionné",projectFolder:nil,language:"fr")
-        guard let document = PDFDocument(data:bytes), let text = document.string else { fatalError("Unreadable PDF") }
-        precondition(document.pageCount > 2,"Long notes must paginate")
-        for required in ["Début", "Mégane", "Cue modifiée", "FINCONSIGNE", "Sortie finale", "Texte actuel Bridge", "00:59.125", "02:03.000"] { if !text.contains(required) { FileHandle.standardError.write(Data(("Missing PDF token: "+required+"; tail: "+String(text.suffix(800))+"\n").utf8)) };precondition(text.contains(required),required) }
-        precondition(text.range(of:"Début")!.lowerBound < text.range(of:"Sortie finale")!.lowerBound,"Chronological cue order")
-        let name = BridgeRundownPDF.suggestedName("../Numéro/étoile: scène")
-        precondition(!name.contains("/") && !name.contains(":") && name.hasSuffix(".pdf"))
-        let catalog = try JSONDecoder().decode([String:[String:String]].self,from:Data(contentsOf:URL(fileURLWithPath:"locales/interface.json")))
-        let translated = try BridgeRundownPDF.data(show:show,title:"Selected act",projectFolder:nil,language:"en",catalog:catalog)
-        precondition(PDFDocument(data:translated)!.string!.contains(catalog["Conduite technique"]!["en"]!))
-        try bytes.write(to:URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("bridge-rundown-test.pdf"))
-        print("PASS native PDF: current selected act, accents, edited text/times, chronology, long-note pagination, safe filename and localized heading")
+        let folder = URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("pdf-payload")
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let visual = Data([137,80,78,71]);try visual.write(to:folder.appendingPathComponent("visual.png"))
+        let cue = ShowCueProject.Cue(index:7,time:49.8,type:nil,name:"CUE 5 — Descente",description:"Texte actuel",isBase:nil,imagePath:nil,mediaActions:nil)
+        let show = SavedShowCue(groupID:"selected",mediaID:nil,audioID:nil,title:"Original",cues:[cue],imagePaths:["7":"visual.png"],importedAt:Date(),showDuration:640.6)
+        let payload = try BridgeRundownPayload.make(show:show,title:"Rolabola Mégane Alrex",language:"fr",projectFolder:folder)
+        precondition(payload["title"] as? String == "Rolabola Mégane Alrex")
+        precondition(payload["duration"] as? Double == 640.6)
+        let rows = payload["cues"] as! [[String:Any]]
+        precondition(rows[0]["time"] as? Double == 49.8 && rows[0]["description"] as? String == "Texte actuel")
+        let image = (payload["images"] as! [String:String])["7"]!
+        precondition(image == "data:image/png;base64,"+visual.base64EncodedString(),"Original image bytes are preserved for Pilot's converter")
+        let source = try String(contentsOfFile:"S2A-Copilot/Sources/BridgeShowView.swift",encoding:.utf8)
+        let pdfHandler = source.components(separatedBy: "if body[\"type\"] as? String == \"rundownPDF\"")[1].components(separatedBy: "if body[\"type\"] as? String == \"select\"")[0]
+        precondition(!pdfHandler.contains("NSWorkspace.shared.open"),"PDF stays in the Bridge popup")
+        precondition(source.contains("window.S2ABridgePDF.receive") && source.contains("NSSavePanel"))
+        print("PASS Bridge PDF data: selected act, current cues/times, original image bytes, shared popup and explicit native Save panel")
     }
 }

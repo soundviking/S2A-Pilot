@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix='s2a-bridge-checks-') as folder:
     for name, inputs in (
         ('remote', [repo/'S2A-Copilot/Sources/BridgeRemoteControl.swift']),
         ('memory', [repo/'S2A-Copilot/Sources/BridgeShareMemory.swift']),
-        ('pdf', [model, repo/'S2A-Copilot/Sources/BridgeRundownPDF.swift', repo/'S2A-Copilot/Sources/BridgeStrings.swift']),
+        ('pdf', [model, repo/'S2A-Copilot/Sources/BridgeRundownPayload.swift']),
         ('runtime', [model, repo/'S2A-Copilot/Sources/BridgeRuntime.swift']),
         ('workspaces', [repo/'S2A-Copilot/Sources/BridgeWorkspaceQuery.swift']),
         ('editing', [model, repo/'S2A-Copilot/Sources/BridgeEditing.swift']),

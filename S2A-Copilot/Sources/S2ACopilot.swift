@@ -48,10 +48,11 @@ struct ShowCueProject: Codable {
         var relativeTime: Double? = nil
         var manualKind: String? = nil
         var manualDuration: Double? = nil
+        var waitForGo: Bool? = nil
         var cueTypeId: String? = nil
         var cueTypeIds: [String]? = nil
         var typeDescriptions: [String:String]? = nil
-        enum CodingKeys: String, CodingKey { case cueTypeId, cueTypeIds, typeDescriptions, idString = "id", parentMusicId, relativeTime, manualKind, manualDuration, index, time, type, name, description, isBase, imagePath, mediaActions }
+        enum CodingKeys: String, CodingKey { case cueTypeId, cueTypeIds, typeDescriptions, idString = "id", parentMusicId, relativeTime, manualKind, manualDuration, waitForGo, index, time, type, name, description, isBase, imagePath, mediaActions }
         let index: Int
         var time: Double
         let type: String?

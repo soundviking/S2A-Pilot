@@ -1670,10 +1670,10 @@
     "es": "Haz clic en una tecla para cambiar su atajo. GO solo funciona en modo Espectáculo.",
     "de": "Klicke auf eine Taste, um ihr Kürzel zu ändern. GO funktioniert nur im Show-Modus."
   },
-  "Ouvrez cette conduite dans S2A Pilot 1.7.21 ou une version ultérieure pour lire les numéros visuels intégrés.": {
-    "en": "Open this rundown in S2A Pilot 1.7.21 or later to play the embedded visual acts.",
-    "es": "Abre este guion en S2A Pilot 1.7.21 o posterior para reproducir los números visuales integrados.",
-    "de": "Öffne diesen Ablauf in S2A Pilot 1.7.21 oder neuer, um die eingebetteten visuellen Nummern abzuspielen."
+  "Ouvrez cette conduite dans S2A Pilot 1.7.31 ou une version ultérieure pour lire les numéros visuels intégrés.": {
+    "en": "Open this rundown in S2A Pilot 1.7.31 or later to play the embedded visual acts.",
+    "es": "Abre este guion en S2A Pilot 1.7.31 o posterior para reproducir los números visuales integrados.",
+    "de": "Öffne diesen Ablauf in S2A Pilot 1.7.31 oder neuer, um die eingebetteten visuellen Nummern abzuspielen."
   },
   "Spectacle": {
     "en": "Show",
@@ -5333,10 +5333,10 @@
     "es": "{count} pantalla(s) conectada(s)",
     "de": "{count} verbundene Anzeige(n)"
   },
-  "Conduite Spectacle : utilisez Bridge 1.7.2 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.": {
-    "en": "Show rundown: use Bridge 1.7.2 beta included in this ZIP. Bridge 1.4.5 does not support Show mode.",
-    "es": "Guion de espectáculo: usa Bridge 1.7.2 beta incluido en este ZIP. Bridge 1.4.5 no admite el modo Espectáculo.",
-    "de": "Show-Ablauf: Verwende die in diesem ZIP enthaltene Bridge 1.7.2 Beta. Bridge 1.4.5 unterstützt den Show-Modus nicht."
+  "Conduite Spectacle : utilisez Bridge 1.7.3 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.": {
+    "en": "Show rundown: use Bridge 1.7.3 beta included in this ZIP. Bridge 1.4.5 does not support Show mode.",
+    "es": "Guion de espectáculo: usa Bridge 1.7.3 beta incluido en este ZIP. Bridge 1.4.5 no admite el modo Espectáculo.",
+    "de": "Show-Ablauf: Verwende die in diesem ZIP enthaltene Bridge 1.7.3 Beta. Bridge 1.4.5 unterstützt den Show-Modus nicht."
   },
   "Impossible d’ouvrir la conduite PDF.": {
     "en": "Unable to open the PDF rundown.",
@@ -5367,5 +5367,10 @@
     "en": "Reconnecting Copilot…",
     "es": "Reconectando Copilot…",
     "de": "Copilot wird wieder verbunden…"
+  },
+  "Conduite": {
+    "en": "Rundown",
+    "es": "Guion",
+    "de": "Ablaufplan"
   }
 }

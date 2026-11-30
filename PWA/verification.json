@@ -1,5 +1,5 @@
 {
-  "version": "1.11.15",
+  "version": "1.11.16",
   "export": {
     "paths": [
       "media/Bande scène.WAV",
@@ -18,20 +18,21 @@
   "typing": true,
   "dialogs": true,
   "errors": [],
-  "pilot": "1.11.15",
-  "bridge": "1.7.2",
+  "pilot": "1.11.16",
+  "bridge": "1.7.3",
   "real_qlab_show_executed": false,
   "native_macos_build": "pending CI",
   "bridge_transport_ui": "passed",
   "bridge_regressions": "passed",
   "sha256": {
-    "app.js": "6677473187028ab3a144afba8200fd4aca84e451370dc63cf9070a0b86c76ce4",
+    "app.js": "a8c1bb6007f0d6de216e62bdba1454476da47eabb3d1a6b7238d69c3bce18bd7",
+    "technical-pdf.js": "597b79423efc6205d7f8a796842e50e9b305593af514ae4d9cb4d97cee5334e9",
+    "pdf-preview.js": "a0a822415f0319b5b3da9ce78eb26a516fb596a5a1e67c38bde948406317b39b",
+    "pdf-preview.css": "cb06cef0e44b1f099283c11f192bbcf7eec120cd3a144e4eab6d8151c82116c1",
+    "technical-preview.js": "2f745ae9ef0cf9b4eace706577ec7e60b04d2085ac6084e933d7e6a31dacd3fc",
     "copilot-host.js": "4ba9031b1990999983713af6fde392c4d208cf5a4a69677fc693c72b06eecea3",
-    "copilot-dialog.css": "54914378fd8e3518728b61d72d8f1dc9e17e41182b658f506f4f136c594c4456",
     "copilot/api.php": "00c25690e482f127f32716e3547efc5809d7ee690c9223f3f76555641e233eb7",
     "copilot/viewer.js": "8df57d8c0fa90ab74110b184ee9ea1c8d1dcef4a7f52dfb6f969215c78dae339",
-    "copilot/viewer.css": "35217beff86283ffdad16b191a5f4357b6449ad15d90a3ec7c676c0bba87026d",
-    "technical-preview.js": "2f745ae9ef0cf9b4eace706577ec7e60b04d2085ac6084e933d7e6a31dacd3fc",
     "pilot-local.py": "22126cb27ad93e347f24664fb407e941aaa321fdc28d801871a7b6d66d431896"
   },
   "copilot": {
@@ -62,5 +63,11 @@
   "copilot_restart": "passed Pilot automatic resume and explicit stop",
   "copilot_inactive_expiry": "passed real PHP 8.3 + SQLite, host-only 14-day renewal and HTTP 410",
   "copilot_local_restart": "passed stable local relay identity/storage",
-  "copilot_project_switch_resume": "passed"
+  "copilot_project_switch_resume": "passed",
+  "native_regressions": "pending CI",
+  "applescript_qlab_dictionary": "passed",
+  "bridge_share_memory_native": "passed",
+  "bridge_pdf_shared_engine": "passed Chromium byte equality for auto / images+types / manual",
+  "bridge_pdf_shared_popup": "passed identical geometry / close / zoom / native download",
+  "bridge_pdf_material_button": "passed Google picture_as_pdf + localized Conduite label"
 }

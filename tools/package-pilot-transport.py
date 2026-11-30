@@ -31,5 +31,7 @@ with ZipFile(archive) as z:
         asset=url.split('?',1)[0].removeprefix('./') or 'index.html'
         assert asset in z.namelist(), f'Missing offline asset: {asset}'
     assert z.read('copilot-dialog.css') == (repo/'S2A-Copilot/build-beta/S2A Pilot Bridge.app/Contents/Resources/Show/copilot-dialog.css').read_bytes()
+    for shared in ['technical-pdf.js','pdf-preview.js','pdf-preview.css','technical-preview.js']:
+        assert z.read(shared) == (repo/'S2A-Copilot/build-beta/S2A Pilot Bridge.app/Contents/Resources/Show'/shared).read_bytes(),shared
     assert f"APP_VERSION='{version}',BRIDGE_VERSION='{bridge}'" in z.read('app.js').decode()
 print(archive.name,archive.stat().st_size,'bytes')

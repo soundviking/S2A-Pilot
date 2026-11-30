@@ -51,6 +51,6 @@ jobs:
           python3 tools/package-pilot-transport.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Pilot-1.11.15-Bridge-1.7.2
+          name: Pilot-1.11.16-Bridge-1.7.3
           path: dist/bridge-remote/
           retention-days: 14

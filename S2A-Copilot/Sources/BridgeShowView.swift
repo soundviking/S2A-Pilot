@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import WebKit
 import ImageIO
+import UniformTypeIdentifiers
 
 struct VisualMonitorView: View {
     @ObservedObject var model: AppModel
@@ -90,6 +91,7 @@ struct BridgeShowWebView: NSViewRepresentable {
         private var zoomPanel:BridgeZoomPanel?
         private weak var model: AppModel?
         private var pdfError = ""
+        private var pdfDownloadRequestID = ""
 
         private func activeShareMessage(_ share: Share) -> String {
             guard let expires = share.expires else { return "Partage actif" }
@@ -420,7 +422,7 @@ struct BridgeShowWebView: NSViewRepresentable {
         private func saveTops(_ response:Data,to file:URL?) throws {
             guard let file,let result = try JSONSerialization.jsonObject(with:response) as? [String:Any],
                   let tops = result["tops"] as? [[String:Any]] else { return }
-            let data = try JSONSerialization.data(withJSONObject:tops,options:[.sortedKeys])
+            let data = try JSONSerialization.data(withJSONObject:tops,options:[.sortedKeys,.fragmentsAllowed])
             if (try? Data(contentsOf:file)) == data { return }
             try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
             try data.write(to:file,options:.atomic)
@@ -491,7 +493,7 @@ struct BridgeShowWebView: NSViewRepresentable {
         }
 
         private func json(_ value:Any) -> String {
-            guard let bytes = try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys]),let string = String(data:bytes,encoding:.utf8) else { return "{}" }
+            guard let bytes = try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.fragmentsAllowed]),let string = String(data:bytes,encoding:.utf8) else { return "{}" }
             return string
         }
         func update(model:AppModel,language:String) {
@@ -528,7 +530,7 @@ struct BridgeShowWebView: NSViewRepresentable {
             localState["pdfError"] = pdfError
             localState["running"] = displayedClock.map { $0.running && !$0.paused } ?? false
             var localLabels = labels
-            localLabels["rundownPDF"] = L("Conduite PDF")
+            localLabels["rundownPDF"] = L("Conduite")
             localLabels["connectedCount"] = L("{count} écran(s) connecté(s)")
             localState["labels"] = localLabels
             // Remote viewers keep following QLab while the local operator browses another number.
@@ -615,6 +617,29 @@ struct BridgeShowWebView: NSViewRepresentable {
                 model?.setVisualCueFilters(Set(filters))
                 return
             }
+            if body["type"] as? String == "saveRundownPDF" {
+                guard let requestID = body["requestID"] as? String,requestID == pdfDownloadRequestID,
+                      let encoded = body["data"] as? String,encoded.count <= 80_000_000,
+                      let data = Data(base64Encoded:encoded),data.starts(with:Data("%PDF-".utf8)),
+                      let filename = body["filename"] as? String,filename.count < 220 else { return }
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [.pdf]
+                panel.canCreateDirectories = true
+                panel.nameFieldStringValue = (filename as NSString).lastPathComponent
+                panel.title = L("Télécharger le PDF")
+                let complete: (NSApplication.ModalResponse) -> Void = { [weak self] result in
+                    guard result == .OK,let url = panel.url else { return }
+                    do { try data.write(to:url,options:.atomic) }
+                    catch {
+                        guard let self else { return }
+                        let message = self.json(L("Impossible d’ouvrir la conduite PDF."))
+                        self.webView?.evaluateJavaScript("alert(\(message))",completionHandler:nil)
+                    }
+                }
+                if let window = webView?.window { panel.beginSheetModal(for:window,completionHandler:complete) }
+                else { panel.begin(completionHandler:complete) }
+                return
+            }
             if body["type"] as? String == "rundownPDF" {
                 guard let model, let workspace = model.workspace,
                       body["workspaceID"] as? String == workspace.id,
@@ -623,15 +648,17 @@ struct BridgeShowWebView: NSViewRepresentable {
                       let displayed = snapshot.roots.first(where: { $0.id == model.rehearsalBridgeID }) ?? snapshot.displayCue(currentID:model.currentRuntimeID),
                       body["cueID"] as? String == displayed.id,
                       let show = model.savedShows.first(where: { $0.groupID == displayed.id }) else { return }
+                guard let requestID = body["requestID"] as? String,requestID.count < 160 else { return }
                 do {
-                    let data = try BridgeRundownPDF.data(show:show,title:displayed.name,projectFolder:workspace.projectFolder,language:bridgeLanguage())
-                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("S2A-Pilot-PDF-"+UUID().uuidString,isDirectory:true)
-                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-                    let url = directory.appendingPathComponent(BridgeRundownPDF.suggestedName(displayed.name))
-                    try data.write(to:url,options:.atomic)
-                    guard NSWorkspace.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+                    var payload = try BridgeRundownPayload.make(show:show,title:displayed.name,language:bridgeLanguage(),projectFolder:workspace.projectFolder)
+                    payload["requestID"] = requestID;payload["workspaceID"] = workspace.id;payload["cueID"] = displayed.id
+                    pdfDownloadRequestID = requestID
+                    webView?.evaluateJavaScript("window.S2ABridgePDF.receive(\(json(payload)))",completionHandler:nil)
                     pdfError = ""
-                } catch { pdfError = L("Impossible d’ouvrir la conduite PDF.") }
+                } catch {
+                    pdfError = L("Impossible d’ouvrir la conduite PDF.")
+                    webView?.evaluateJavaScript("window.S2ABridgePDF.fail(\(json(requestID)),\(json(pdfError)))",completionHandler:nil)
+                }
                 update(model:model,language:bridgeLanguage())
                 return
             }
