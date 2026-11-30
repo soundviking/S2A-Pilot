@@ -1,0 +1,3 @@
+S2A Pilot 1.11.16 bêta / Bridge 1.7.3 bêta
+
+Le moteur de génération PDF, le composant d’aperçu, le style et le pop-up sont partagés entre Pilot et Bridge. La conduite Bridge reprend le bandeau, le QR, les blocs de cues, les temps, les médias et la pagination de Pilot. Bouton Conduite avec icône Google Material UI à gauche du filtre. Téléchargement depuis le pop-up intégré. Suppression du générateur PDF simplifié et de l’ouverture externe.

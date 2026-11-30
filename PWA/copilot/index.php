@@ -4,18 +4,18 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 ?><!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.10-bridge-remote"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.16-copilot-dialog"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
 <body><main>
 <header><img src="copilot-logo.png" alt="S2A Copilot"><div><strong>S2A Copilot · bêta</strong><p>Conduite en direct</p></div><time id="backstageCountdown" role="timer" aria-label="Temps avant le prochain Top" hidden></time><button type="button" title="Copier le diagnostic de connexion" id="connectionIndicator" class="connectionIndicator joining" role="status" aria-live="polite"><span id="connectionLabel">À rejoindre</span></button></header>
 <p id="status" role="status">Connexion au partage…</p>
 <form id="join" hidden>
 <label for="name">Votre nom</label><input id="name" maxlength="60" autocomplete="name" required placeholder="Ex. Marie">
-<fieldset><legend>J’utilise Copilot en tant que</legend><div class="roleChoices"><label><input type="radio" name="role" value="technician" checked> Régie</label><label><input type="radio" name="role" value="backstage"> Backstage</label><label><input type="radio" name="role" value="remote"> Télécommande</label></div></fieldset>
+<fieldset><legend>J’utilise Copilot en tant que</legend><div class="roleChoices"><label><input type="radio" name="role" value="technician" checked> Régie</label><label><input type="radio" name="role" value="backstage"> Backstage</label><label hidden><input type="radio" name="role" value="remote" disabled> Télécommande</label></div></fieldset>
 <div id="joinPinField" hidden><label for="joinRemotePin" data-pin-i18n="Code télécommande">Code télécommande</label><input id="joinRemotePin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></div>
 <button>Rejoindre</button>
 </form>
 <section id="show" hidden><h1 id="title"></h1><span id="remoteActiveGroup" hidden></span>
-<label id="copilotModeLabel" hidden>Mode Copilot<select id="copilotMode"><option value="technician">Régie</option><option value="backstage">Backstage</option><option value="remote">Télécommande</option></select></label>
+<label id="copilotModeLabel" hidden>Mode Copilot<select id="copilotMode"><option value="technician">Régie</option><option value="backstage">Backstage</option><option value="remote" hidden disabled>Télécommande</option></select></label>
 <section id="phoneRemote" hidden aria-label="Télécommande Pilot">
 <p class="phoneListHint">Touchez une Cue dans la liste pour la préparer, puis appuyez sur GO.</p>
 <div id="phonePreparedCue" hidden><small>Prête pour GO</small><strong id="phonePreparedName"></strong></div>
@@ -53,4 +53,4 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; scrip
 <script src="../diagnostics/report.js?v=1.11.10" data-version="1.11.10" data-surface="Copilot"></script>
 <dialog id="remotePinDialog" aria-labelledby="remotePinTitle"><form id="remotePinForm"><h2 id="remotePinTitle" data-pin-i18n="Code télécommande">Code télécommande</h2><label for="switchRemotePin" data-pin-i18n="Saisissez exactement 4 chiffres.">Saisissez exactement 4 chiffres.</label><input id="switchRemotePin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required><p id="remotePinError" role="status" aria-live="polite"></p><div class="topActions"><button type="submit" data-pin-i18n="Déverrouiller">Déverrouiller</button><button id="remotePinCancel" type="button" data-pin-i18n="Annuler">Annuler</button></div></form></dialog>
 <script src="../i18n-catalog.js?v=1.11.10"></script>
-<script src="viewer.js?v=1.11.10-bridge-remote"></script></body></html>
+<script src="viewer.js?v=1.11.16-copilot-dialog"></script></body></html>

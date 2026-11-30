@@ -2187,7 +2187,7 @@ function projectZipEntries(entries){
  const prefix=candidates[0].slice(0,-'conduite.json'.length);return new Map([...entries].filter(([name])=>name.startsWith(prefix)).map(([name,data])=>[name.slice(prefix.length),data]));
 }
 function bytesToDataUrl(bytes,mime){let s='',ch=0x8000;for(let i=0;i<bytes.length;i+=ch)s+=String.fromCharCode(...bytes.subarray(i,Math.min(i+ch,bytes.length)));return`data:${mime};base64,${btoa(s)}`;}
-function mimeFromName(name){const e=(name.split('.').pop()||'').toLowerCase(),m={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',ogg:'audio/ogg',mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',webm:'video/webm'};return m[e]||'application/octet-stream';}
+function mimeFromName(name){const e=(name.split('.').pop()||'').toLowerCase(),m={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',ogg:'audio/ogg',opus:'audio/opus',oga:'audio/ogg',ogv:'video/ogg',caf:'audio/x-caf',wma:'audio/x-ms-wma',mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',webm:'video/webm'};return m[e]||'application/octet-stream';}
 async function addCompiledCompanion(entries){
  const [archiveResponse,manifestResponse]=await Promise.all([fetch('./Bridge/S2A-Pilot-Bridge-'+BRIDGE_VERSION+'-app.zip',{cache:'no-store'}),fetch('./Bridge/app-files.json?v='+BRIDGE_VERSION,{cache:'no-store'})]);
  if(!archiveResponse.ok||!manifestResponse.ok)throw new Error(tr('S2A Pilot Bridge est indisponible. Vérifiez que tous les fichiers de la PWA ont été déployés.'));
@@ -2244,14 +2244,49 @@ async function addBridgeActPackages(entries,project,encoder){
   entries.push({name:'Bridge/Numeros/'+safeFileName(title)+'.s2apilot.zip',data:new Uint8Array(await archive.arrayBuffer())});
  }
 }
-async function buildProjectPackage(librarySnapshot=false){if(!librarySnapshot&&window.S2ACopilotBeforeExport)await window.S2ACopilotBeforeExport();if(conductType==='manual'&&manualIssues().length)throw new Error(manualIssues().join('\n'));ensureBaseCueInvariant();const title=showTitle.value.trim()||tr('Projet S2A Pilot'),entries=[],project={copilotProjectId,backstageTops:clone(backstageTops),format:'showcue-multimedia-package',version:5,showLayout,conductType,applicationVersion:APP_VERSION,customCueTypes:clone(customCueTypes),cueGroups:clone(cueGroups),pilotTools:clone(pilotTools),minimumBridgeBuild:conductType==='manual'?(cues.some(c=>c.manualKind==='silent')?16002:16001):24,minimumBridgeVersion:conductType==='manual'?'1.6.0':'1.4.5',title,showDuration:roundTenth(projectDuration()),showDurationOverride:Number.isFinite(showDurationOverride)?roundTenth(showDurationOverride):null,cues:[]},assetPaths=new Map();for(let i=0;i<cues.length;i++){const c=cues[i],pc={osc:c.osc||undefined,librarySourceCueId:c.librarySourceCueId||undefined,actPreparation:c.actPreparation?normalizeActPreparation(c.actPreparation):undefined,visualNumber:c.visualNumber===true||undefined,goColor:normalizeGoCueColor(c.goColor)||undefined,cueTypeId:cueTypeIds(c)[0],cueTypeIds:cueTypeIds(c),typeDescriptions:c.typeDescriptions?normalizeTypeDescriptions(c.typeDescriptions):undefined,manualKind:c.manualKind||null,manualDuration:c.manualDuration??null,waitForGo:c.waitForGo===true,id:c.id,parentMusicId:c.parentMusicId||null,relativeTime:Number.isFinite(c.relativeTime)?c.relativeTime:null,index:i+1,time:roundTenth(c.time),name:c.name,description:c.description||'',isBase:!!c.isBase,imagePath:null,mediaActions:[]};if(c.imageDataUrl){const p=`images/${String(i+1).padStart(2,'0')}-${safeFileName(c.imageName||'cue.jpg')}`;entries.push({name:p,data:dataUrlToBytes(c.imageDataUrl)});pc.imagePath=p;}for(const a of(c.mediaActions||[])){if(a.kind==='stopAll'){pc.mediaActions.push({...a,assetKey:undefined});continue;}let p=assetPaths.get(a.assetKey);if(!p){const blob=await getAsset(a.assetKey);if(!blob)throw new Error(`${tr("Média introuvable : ")}${a.name}`);p=`media/${a.id}-${safeFileName(a.name)}`;assetPaths.set(a.assetKey,p);entries.push({name:p,data:new Uint8Array(await blob.arrayBuffer())});}pc.mediaActions.push({...a,path:p,assetKey:undefined});}project.cues.push(pc);}const enc=new TextEncoder(),hasVisualNumbers=conductType==='manual'&&cues.some(c=>c.visualNumber);
+// Export the original bytes with a usable filename, including for old imports
+// whose display name no longer contains the original extension.
+function mediaExportExtension(name){
+ const match=String(name||'').trim().match(/\.([a-z0-9]{1,8})$/i);
+ return match&&mimeFromName('file.'+match[1])!=='application/octet-stream'?match[1]:'';
+}
+function mediaBytesExtension(bytes,kind){
+ const tag=(start,length)=>String.fromCharCode(...bytes.subarray(start,start+length));
+ if((tag(0,4)==='RIFF'||tag(0,4)==='RF64')&&tag(8,4)==='WAVE')return 'wav';
+ if(tag(0,4)==='FORM'&&/^AIF[FC]$/.test(tag(8,4)))return 'aiff';
+ if(tag(0,4)==='fLaC')return 'flac';
+ if(tag(0,4)==='OggS')return 'ogg';
+ if(tag(0,3)==='ID3')return 'mp3';
+ if(tag(4,4)==='ftyp')return /^(M4A |M4B |M4P )$/.test(tag(8,4))||kind==='audio'?'m4a':'mp4';
+ if(bytes[0]===0xff&&(bytes[1]&0xf6)===0xf0)return 'aac';
+ if(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0)return 'mp3';
+ if(bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3)return 'webm';
+ return '';
+}
+async function mediaExportName(action,blob,bytes){
+ let name=safeFileName(action.name||blob.name||tr('Média')).replace(/[. ]+$/g,'');
+ if(mediaExportExtension(name))return name;
+ const stored=blob.name||!action.assetKey?null:await idbGet(ASSET_STORE,action.assetKey);
+ const mimeExtensions={'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/vnd.wave':'wav','audio/aiff':'aiff','audio/x-aiff':'aiff','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/flac':'flac','audio/x-flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/webm':'webm','audio/x-caf':'caf','audio/x-ms-wma':'wma','video/mp4':'mp4','video/quicktime':'mov','video/x-m4v':'m4v','video/webm':'webm','video/ogg':'ogv'};
+ const extension=mediaExportExtension(blob.name||stored?.name)||mediaBytesExtension(bytes,action.kind)||[blob.type,action.mime,stored?.mime].map(mime=>mimeExtensions[String(mime||'').split(';')[0].toLowerCase()]).find(Boolean);
+ if(!extension)throw new Error(tr('Extension du média introuvable : ')+name);
+ return (name||tr('Média'))+'.'+extension;
+}
+function uniqueMediaExportPath(name,entries){
+ const used=new Set(entries.map(entry=>entry.name.normalize('NFC').toLowerCase()));
+ const dot=name.lastIndexOf('.'),base=name.slice(0,dot),extension=name.slice(dot);
+ let path='media/'+name,index=2;
+ while(used.has(path.normalize('NFC').toLowerCase()))path='media/'+base+' ('+(index++)+')'+extension;
+ return path;
+}
+async function buildProjectPackage(librarySnapshot=false){if(!librarySnapshot&&window.S2ACopilotBeforeExport)await window.S2ACopilotBeforeExport();if(conductType==='manual'&&manualIssues().length)throw new Error(manualIssues().join('\n'));ensureBaseCueInvariant();const title=showTitle.value.trim()||tr('Projet S2A Pilot'),entries=[],project={copilotProjectId,backstageTops:clone(backstageTops),format:'showcue-multimedia-package',version:5,showLayout,conductType,applicationVersion:APP_VERSION,customCueTypes:clone(customCueTypes),cueGroups:clone(cueGroups),pilotTools:clone(pilotTools),minimumBridgeBuild:conductType==='manual'?(cues.some(c=>c.manualKind==='silent')?16002:16001):24,minimumBridgeVersion:conductType==='manual'?'1.6.0':'1.4.5',title,showDuration:roundTenth(projectDuration()),showDurationOverride:Number.isFinite(showDurationOverride)?roundTenth(showDurationOverride):null,cues:[]},assetPaths=new Map();for(let i=0;i<cues.length;i++){const c=cues[i],pc={osc:c.osc||undefined,librarySourceCueId:c.librarySourceCueId||undefined,actPreparation:c.actPreparation?normalizeActPreparation(c.actPreparation):undefined,visualNumber:c.visualNumber===true||undefined,goColor:normalizeGoCueColor(c.goColor)||undefined,cueTypeId:cueTypeIds(c)[0],cueTypeIds:cueTypeIds(c),typeDescriptions:c.typeDescriptions?normalizeTypeDescriptions(c.typeDescriptions):undefined,manualKind:c.manualKind||null,manualDuration:c.manualDuration??null,waitForGo:c.waitForGo===true,id:c.id,parentMusicId:c.parentMusicId||null,relativeTime:Number.isFinite(c.relativeTime)?c.relativeTime:null,index:i+1,time:roundTenth(c.time),name:c.name,description:c.description||'',isBase:!!c.isBase,imagePath:null,mediaActions:[]};if(c.imageDataUrl){const p=`images/${String(i+1).padStart(2,'0')}-${safeFileName(c.imageName||'cue.jpg')}`;entries.push({name:p,data:dataUrlToBytes(c.imageDataUrl)});pc.imagePath=p;}for(const a of(c.mediaActions||[])){if(a.kind==='stopAll'){pc.mediaActions.push({...a,assetKey:undefined});continue;}let p=assetPaths.get(a.assetKey);if(!p){const blob=await getAsset(a.assetKey);if(!blob)throw new Error(`${tr("Média introuvable : ")}${a.name}`);const bytes=new Uint8Array(await blob.arrayBuffer()),name=await mediaExportName(a,blob,bytes);p=uniqueMediaExportPath(name,entries);assetPaths.set(a.assetKey,p);entries.push({name:p,data:bytes});}pc.mediaActions.push({...a,path:p,assetKey:undefined});}project.cues.push(pc);}const enc=new TextEncoder(),hasVisualNumbers=conductType==='manual'&&cues.some(c=>c.visualNumber);
  if(librarySnapshot){
   entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project))});
   return {blob:await makeZip(entries),project};
  }
  if(hasVisualNumbers)await addBridgeActPackages(entries,project,enc);
  Object.assign(project,storedManualCueListView());
- await addCompiledCompanion(entries);entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project,null,2))});const pdf=await buildTechnicalPdfBytes();entries.push({name:`documents/${safeFileName(title)}-conduite-technique.pdf`,data:pdf.bytes});entries.push({name:'LISEZ-MOI-Technicien.txt',data:enc.encode((conductType==='manual'?tr(hasVisualNumbers?'Pour Bridge, décompressez ce ZIP et importez ensemble les fichiers numérotés du dossier Bridge/Numeros. Dans QLab, placez le départ sur le premier groupe. Un GO lance chaque numéro.':'Conduite Spectacle : utilisez Bridge 1.6.33 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.')+'\n\n':'')+tr('export.readme',{title,count:project.cues.length}))});return{blob:await makeZip(entries),suggestedName:`${safeFileName(title)}.s2apilot.zip`};}
+ await addCompiledCompanion(entries);entries.push({name:'conduite.json',data:enc.encode(JSON.stringify(project,null,2))});const pdf=await buildTechnicalPdfBytes();entries.push({name:`documents/${safeFileName(title)}-conduite-technique.pdf`,data:pdf.bytes});entries.push({name:'LISEZ-MOI-Technicien.txt',data:enc.encode((conductType==='manual'?tr(hasVisualNumbers?'Pour Bridge, décompressez ce ZIP et importez ensemble les fichiers numérotés du dossier Bridge/Numeros. Dans QLab, placez le départ sur le premier groupe. Un GO lance chaque numéro.':'Conduite Spectacle : utilisez Bridge 1.7.3 bêta inclus dans ce ZIP. Bridge 1.4.5 ne connaît pas le mode Spectacle.')+'\n\n':'')+tr('export.readme',{title,count:project.cues.length}))});return{blob:await makeZip(entries),suggestedName:`${safeFileName(title)}.s2apilot.zip`};}
 async function decodeVisualNumber(m,entries,fileName,assets){
   if(m.conductType==='manual'||!Array.isArray(m.cues)||!m.cues.length)throw new Error(tr('Choisissez un fichier exporté depuis le mode Numéro visuel.'));
   const children=await decodeProjectCues(m,entries,assets);
@@ -2892,7 +2927,7 @@ const shortcutSpecs=[
  ['next','Cue suivante / avance rapide',[['next','ArrowRight'],['forward','F9']]],
  ['previous','Cue précédente / recul rapide',[['previous','ArrowLeft'],['rewind','F7']]]
 ];
-// Keep the existing storage slots so custom keys from 1.6.33 are preserved.
+// Keep the existing storage slots so custom keys from 1.7.3 are preserved.
 const shortcutSlots=shortcutSpecs.reduce(function(slots,spec){return slots.concat(spec[2]);},[]);
 const shortcutAliases={
  ' ':'Space',Spacebar:'Space',Esc:'Escape',NumpadEnter:'Enter',Left:'ArrowLeft',Right:'ArrowRight',
@@ -3000,10 +3035,25 @@ function savePilotShortcuts(){
 function closeShortcutSettings(){
  capturingShortcut=null;shortcutDialog.close();$('shortcutSettingsButton').focus();
 }
-$('shortcutSettingsButton').onclick=function(){
+const pilotSettingsTabs=[['shortcuts','pilotSettingsShortcutsTab','pilotSettingsShortcuts'],['audio','pilotSettingsAudioTab','pilotSettingsAudio'],['osc','pilotSettingsOscTab','pilotSettingsOsc']];
+let pilotSettingsActiveTab='shortcuts';
+function selectPilotSettingsTab(name,focus=false){
+ if(!pilotSettingsTabs.some(row=>row[0]===name))name='shortcuts';
+ if(capturingShortcut){capturingShortcut=null;shortcutStatus.textContent='';renderShortcutSettings();}
+ if(pilotSettingsActiveTab==='audio'&&name!=='audio'&&pilotOutputTest){pilotOutputMessage='';stopPilotOutputTest();}
+ pilotSettingsActiveTab=name;
+ for(const [key,tabID,panelID] of pilotSettingsTabs){const selected=key===name,tab=$(tabID);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;$(panelID).hidden=!selected;if(selected&&focus)tab.focus();}
+ if(name==='audio')refreshPilotOutputs();
+}
+for(const [name,tabID] of pilotSettingsTabs){
+ $(tabID).onclick=()=>selectPilotSettingsTab(name);
+ $(tabID).onkeydown=event=>{let index=pilotSettingsTabs.findIndex(row=>row[0]===pilotSettingsActiveTab);if(event.key==='ArrowRight')index=(index+1)%pilotSettingsTabs.length;else if(event.key==='ArrowLeft')index=(index+pilotSettingsTabs.length-1)%pilotSettingsTabs.length;else if(event.key==='Home')index=0;else if(event.key==='End')index=pilotSettingsTabs.length-1;else return;event.preventDefault();event.stopPropagation();selectPilotSettingsTab(pilotSettingsTabs[index][0],true);};
+}
+function openPilotSettings(tab='shortcuts'){
  cancelCueShortcut();capturingShortcut=null;shortcutStatus.textContent='';
- renderShortcutSettings();$('pilotGoGuard').value=String(goGuardMs);shortcutDialog.showModal();refreshPilotOutputs();
-};
+ renderShortcutSettings();$('pilotGoGuard').value=String(goGuardMs);preparePilotOscSettings();selectPilotSettingsTab(tab);shortcutDialog.showModal();
+}
+$('shortcutSettingsButton').onclick=()=>openPilotSettings();
 $('pilotGoGuard').onchange=function(){
  const value=this.valueAsNumber;
  if(this.validity.valid&&Number.isInteger(value)){
@@ -3112,16 +3162,11 @@ document.addEventListener('keydown',function(event){
    if(!event.repeat)navigateCue(key==='ArrowLeft'?-1:1);
    return;
   }
-  const control=target?.closest('button,a,label,summary,[role="button"]');
-  const transportTarget=!control||control===playBtn||control.matches('.goSequenceBlock,.goWaveMarker')||
-   (key==='Space'&&control.classList.contains('cueSummary'));
-  if(!locked&&transportTarget&&(key==='Space'||key==='Enter')){
+   if(!locked&&(key==='Space'||key==='Enter')){
    event.preventDefault();event.stopPropagation();
    if(event.repeat)return;
-   const editor=target?.closest('.mediaEditor'),inCue=target?.closest('.cueAccordion');
-   const preview=key==='Space'&&(editor||inCue)?editCuePreviewButton(target):null;
-   if(preview&&!preview.disabled){preview.click();return;}
-   if(key==='Enter')playEditFromCue(editTimelinePosition(editor)).catch(reportTransportError);
+   if(target?.closest('button,[role="button"],summary')===document.activeElement)document.activeElement.blur();
+   if(key==='Enter')playEditFromCue(currentTransportTime()).catch(reportTransportError);
    else if(manualEditSequenceVisible())toggleEditTimeline().catch(reportTransportError);
    else toggleTransportGuarded();
    return;
@@ -3137,15 +3182,10 @@ document.addEventListener('keydown',function(event){
  const emergency=action==='stop'&&key==='Escape'&&!(target&&target.closest('select'));
  if(shortcutInput(target)&&!emergency)return;
  const manual=conductType==='manual';
- if(action==='go'&&!manual)return;
- // Preserve normal activation of other controls with Space and Enter.
- if(key==='Space'||key==='Enter'){
-  const control=target&&target.closest('button,a,label,summary,[role="button"]');
-  if(control&&control!==playBtn&&!control.matches('.showOverviewRow'))return;
-  if(target&&target.closest('.mediaEditor [role="slider"]'))return;
- }
  event.preventDefault();event.stopPropagation();
  if(event.repeat)return;
+ if(target?.closest('button,[role="button"],summary')===document.activeElement)document.activeElement.blur();
+ if(action==='go'&&!manual){if(!transportPlaying)Promise.resolve(playTransport()).catch(reportTransportError);return;}
  if(action==='next'||action==='previous')startCueShortcut(shortcutPressId(event,key),action==='next'?1:-1);
  else if(action==='stop')fadeOutAndStop();
  else if(mediaAction)routePilotMediaAction(mediaAction);
@@ -3162,6 +3202,11 @@ document.addEventListener('keyup',function(event){
  cancelCueShortcut();
  if(!hold.long&&!shortcutModified(event)&&canUseCueShortcut(hold))navigateCue(hold.direction);
 },true);
+document.addEventListener('click',function(event){
+ if(!event.detail||pilotDialogOpen())return;
+ const button=event.target instanceof Element&&event.target.closest('button,[role="button"],summary');
+ if(button&&document.activeElement===button&&!shortcutInput(button))button.blur();
+});
 window.addEventListener('blur',cancelCueShortcut);
 document.addEventListener('visibilitychange',cancelCueShortcut);
 playBtn.addEventListener('click',function(){
@@ -3305,210 +3350,6 @@ newProjectBtn.addEventListener('click',()=>{const hasWork=showTitle.value.trim()
 
 
 /* V1.1.26 — fiche technique PDF mise en page, autonome et compatible accents */
-function pdfWinAnsiBytes(text){
-  const extra={0x20AC:0x80,0x201A:0x82,0x0192:0x83,0x201E:0x84,0x2026:0x85,0x2020:0x86,0x2021:0x87,0x02C6:0x88,0x2030:0x89,0x0160:0x8A,0x2039:0x8B,0x0152:0x8C,0x017D:0x8E,0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x02DC:0x98,0x2122:0x99,0x0161:0x9A,0x203A:0x9B,0x0153:0x9C,0x017E:0x9E,0x0178:0x9F};
-  const out=[];
-  const normalized=String(text||'').normalize('NFC');
-  for(const ch of normalized){
-    const cp=ch.codePointAt(0);
-    if(cp<=0x7F || (cp>=0xA0&&cp<=0xFF)) out.push(cp);
-    else out.push(extra[cp]??0x3F);
-  }
-  return new Uint8Array(out);
-}
-function pdfHex(text){return Array.from(pdfWinAnsiBytes(text),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();}
-function pdfText(x,y,size,text,bold=false){return `BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)} Tm <${pdfHex(text)}> Tj ET\n`;}
-function pdfFill(r,g,b){return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg\n`;}
-function pdfStroke(r,g,b){return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} RG\n`;}
-function pdfRect(x,y,w,h,fill=true){return `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re ${fill?'f':'S'}\n`;}
-function pdfRoundedRect(x,y,w,h,r=8){
- const k=.55228475;r=Math.min(r,w/2,h/2);const n=v=>v.toFixed(2);
- return `${n(x+r)} ${n(y)} m ${n(x+w-r)} ${n(y)} l ${n(x+w-r+r*k)} ${n(y)} ${n(x+w)} ${n(y+r-r*k)} ${n(x+w)} ${n(y+r)} c ${n(x+w)} ${n(y+h-r)} l ${n(x+w)} ${n(y+h-r+r*k)} ${n(x+w-r+r*k)} ${n(y+h)} ${n(x+w-r)} ${n(y+h)} c ${n(x+r)} ${n(y+h)} l ${n(x+r-r*k)} ${n(y+h)} ${n(x)} ${n(y+h-r+r*k)} ${n(x)} ${n(y+h-r)} c ${n(x)} ${n(y+r)} l ${n(x)} ${n(y+r-r*k)} ${n(x+r-r*k)} ${n(y)} ${n(x+r)} ${n(y)} c h f\n`;
-}
-function pdfLine(x1,y1,x2,y2,width=.7){return `${width.toFixed(1)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S\n`;}
-function wrapPdfText(text,maxChars){
-  const paras=String(text||'').normalize('NFC').replace(/\r/g,'').split('\n'), lines=[];
-  for(const para of paras){
-    if(!para.trim()){lines.push('');continue;}
-    const words=para.trim().split(/\s+/); let line='';
-    for(const word of words){
-      if(word.length>maxChars && !line){for(let i=0;i<word.length;i+=maxChars) lines.push(word.slice(i,i+maxChars));continue;}
-      const trial=line?line+' '+word:word;
-      if(trial.length>maxChars && line){lines.push(line);line=word;}else line=trial;
-    }
-    if(line)lines.push(line);
-  }
-  return lines;
-}
-async function cueImageToJpeg(dataUrl){
-  if(!dataUrl)return null;
-  return new Promise(resolve=>{
-    const img=new Image();
-    img.onload=()=>{
-      try{
-        const canvas=document.createElement('canvas'); canvas.width=640; canvas.height=360;
-        const ctx=canvas.getContext('2d'); ctx.fillStyle='#0d1118';ctx.fillRect(0,0,640,360);
-        const scale=Math.min(640/img.naturalWidth,360/img.naturalHeight);
-        const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
-        ctx.drawImage(img,(640-w)/2,(360-h)/2,w,h);
-        const jpeg=canvas.toDataURL('image/jpeg',0.84);
-        const bin=atob(jpeg.split(',')[1]); const bytes=new Uint8Array(bin.length);
-        for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-        resolve({bytes,width:640,height:360});
-      }catch{resolve(null);}
-    };
-    img.onerror=()=>resolve(null); img.src=dataUrl;
-  });
-}
-function concatBytes(parts){
-  const total=parts.reduce((n,p)=>n+p.length,0), out=new Uint8Array(total);let off=0;
-  for(const p of parts){out.set(p,off);off+=p.length;}return out;
-}
-function asciiBytes(s){return new TextEncoder().encode(s);}
-function pdfUnicodeHex(text){return String(text).split('').map(char=>char.charCodeAt(0).toString(16).padStart(4,'0')).join('');}
-function buildPdfDocument(pages){
-  const catalogNum=1,pagesNum=2,fontNum=3,boldNum=4;let nextObj=5;
-  for(const page of pages){
-   page.pageObj=nextObj++;page.contentObj=nextObj++;
-   for(const im of page.images){im.obj=nextObj++;if(im.alpha)im.alphaObj=nextObj++;}
-  }
-  const fields=[];
-  for(const page of pages)for(const field of page.checkboxes||[]){field.obj=nextObj++;fields.push(field);}
-  const objects=new Map();
-  let acro='';
-  if(fields.length){
-   const off=nextObj++,on=nextObj++;
-   const appearance=(id,mark)=>{
-    const content=asciiBytes('1 1 1 rg 0 0 14 14 re f .30 .37 .49 RG 1 w .6 .6 12.8 12.8 re S '+mark);
-    objects.set(id,concatBytes([asciiBytes(`<< /Type /XObject /Subtype /Form /BBox [0 0 14 14] /Resources << >> /Length ${content.length} >>\nstream\n`),content,asciiBytes('\nendstream')]));
-   };
-   appearance(off,'');appearance(on,'.27 .17 .55 RG 1.8 w 3 7 m 6 4 l 11 10 l S');
-   acro=` /AcroForm << /Fields [${fields.map(field=>field.obj+' 0 R').join(' ')}] /NeedAppearances false >>`;
-   for(const page of pages)for(const field of page.checkboxes||[]){
-    const {x,y}=field,value=field.checked?'Yes':'Off';
-    objects.set(field.obj,asciiBytes(`<< /Type /Annot /Subtype /Widget /FT /Btn /F 4 /T (${field.name||'item-'+field.obj}) /TU <FEFF${pdfUnicodeHex(field.label)}> /Rect [${x} ${y} ${x+14} ${y+14}] /P ${page.pageObj} 0 R /V /${value} /AS /${value} /AP << /N << /Off ${off} 0 R /Yes ${on} 0 R >> >> >>`));
-   }
-  }
-  objects.set(catalogNum,asciiBytes(`<< /Type /Catalog /Pages ${pagesNum} 0 R${acro} >>`));
-  objects.set(pagesNum,asciiBytes(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map(p=>`${p.pageObj} 0 R`).join(' ')}] >>`));
-  objects.set(fontNum,asciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
-  objects.set(boldNum,asciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'));
-  for(const page of pages){
-    const xobjs=page.images.length?` /XObject << ${page.images.map((im,i)=>`/Im${i+1} ${im.obj} 0 R`).join(' ')} >>`:'';
-    const annots=page.checkboxes?.length?` /Annots [${page.checkboxes.map(field=>field.obj+' 0 R').join(' ')}]`:'';
-    objects.set(page.pageObj,asciiBytes(`<< /Type /Page /Parent ${pagesNum} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontNum} 0 R /F2 ${boldNum} 0 R >>${xobjs} >> /Contents ${page.contentObj} 0 R${annots} >>`));
-    const content=asciiBytes(page.content);
-    objects.set(page.contentObj,concatBytes([asciiBytes(`<< /Length ${content.length} >>\nstream\n`),content,asciiBytes('\nendstream')]));
-    for(const im of page.images){
-      const imageHeader=`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /BitsPerComponent 8`;
-      const imageStream=(bytes,properties)=>concatBytes([asciiBytes(`${imageHeader} ${properties} /Length ${bytes.length} >>\nstream\n`),bytes,asciiBytes('\nendstream')]);
-      const format=im.alpha?`/FlateDecode /SMask ${im.alphaObj} 0 R`:'/DCTDecode';
-      objects.set(im.obj,imageStream(im.bytes,`/ColorSpace /DeviceRGB /Filter ${format}`));
-      if(im.alpha)objects.set(im.alphaObj,imageStream(im.alpha,'/ColorSpace /DeviceGray /Filter /FlateDecode'));
-    }
-  }
-  const parts=[asciiBytes('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')], offsets=[0];let pos=parts[0].length;
-  for(let n=1;n<nextObj;n++){
-    offsets[n]=pos;const body=objects.get(n),part=concatBytes([asciiBytes(`${n} 0 obj\n`),body,asciiBytes('\nendobj\n')]);parts.push(part);pos+=part.length;
-  }
-  const xrefPos=pos;let xref=`xref\n0 ${nextObj}\n0000000000 65535 f \n`;
-  for(let n=1;n<nextObj;n++)xref+=`${String(offsets[n]).padStart(10,'0')} 00000 n \n`;
-  xref+=`trailer\n<< /Size ${nextObj} /Root ${catalogNum} 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
-  parts.push(asciiBytes(xref));return concatBytes(parts);
-}
-function technicalMediaCounts(ordered){
- const files={audio:new Set(),video:new Set()};
- for(const cue of ordered)for(const action of cue.mediaActions||[])if(files[action.kind])files[action.kind].add(action.assetKey||action.path||action.id||action.name);
- return {audio:files.audio.size,video:files.video.size};
-}
-let technicalHeaderImagePromise=null;
-async function loadTechnicalHeaderImage(){
- if(location.protocol==='file:'&&!window.S2ATechnicalHeader)await loadClassicScript('./technical-header-data.js',()=>typeof window.S2ATechnicalHeader==='string');
- if(!technicalHeaderImagePromise)technicalHeaderImagePromise=loadTechnicalHeaderImageFromSource(location.protocol==='file:'?window.S2ATechnicalHeader:'./assets/conduite-header.webp').catch(error=>{technicalHeaderImagePromise=null;throw error;});
- return technicalHeaderImagePromise;
-}
-function loadTechnicalHeaderImageFromSource(source){
- return new Promise((resolve,reject)=>{
-  const image=new Image();image.onload=()=>{try{
-   const canvas=document.createElement('canvas');canvas.width=1190;canvas.height=200;
-   const ctx=canvas.getContext('2d'),scale=Math.max(canvas.width/image.naturalWidth,canvas.height/image.naturalHeight);
-   const sourceWidth=canvas.width/scale,sourceHeight=canvas.height/scale;
-   const sx=(image.naturalWidth-sourceWidth)/2,sy=Math.max(0,Math.min(image.naturalHeight-sourceHeight,image.naturalHeight*.42-sourceHeight/2));
-   ctx.drawImage(image,sx,sy,sourceWidth,sourceHeight,0,0,canvas.width,canvas.height);
-   const shade=ctx.createLinearGradient(0,0,canvas.width,0);shade.addColorStop(0,'rgba(2,8,24,.62)');shade.addColorStop(.65,'rgba(2,8,24,.32)');shade.addColorStop(1,'rgba(2,8,24,.12)');ctx.fillStyle=shade;ctx.fillRect(0,0,canvas.width,canvas.height);
-   const bottom=ctx.createLinearGradient(0,120,0,200);bottom.addColorStop(0,'rgba(2,8,24,0)');bottom.addColorStop(1,'rgba(2,8,24,.45)');ctx.fillStyle=bottom;ctx.fillRect(0,120,canvas.width,80);
-   const binary=atob(canvas.toDataURL('image/jpeg',.9).split(',')[1]),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));resolve({bytes,width:canvas.width,height:canvas.height});
-  }catch(error){reject(error);}};
-  image.onerror=()=>reject(new Error(tr('Le visuel de l’en-tête est indisponible.')));image.src=source;
- });
-}
-async function loadTechnicalQrImage(){
- if(!window.S2ATechnicalQr)await loadClassicScript('./technical-qr-data.js',()=>typeof window.S2ATechnicalQr?.dataUrl==='string');
- const qr=window.S2ATechnicalQr;return {bytes:dataUrlToBytes(qr.dataUrl),width:qr.width,height:qr.height};
-}
-function pdfHeaderTitleLines(title){
- const ctx=document.createElement('canvas').getContext('2d');ctx.font='bold 20px Arial';
- const lines=[];let line='';
- for(const word of title.split(/\s+/)){
-  const trial=line?line+' '+word:word;
-  if(line&&ctx.measureText(trial).width>445){lines.push(line);line='';}
-  for(const char of word){if(ctx.measureText(line+char).width>445){lines.push(line);line='';}line+=char;}
-  line+=' ';
- }
- if(line.trim())lines.push(line.trim());return lines.slice(0,2).map(part=>part.trim());
-}
-function pdfAccentFill(manual=conductType==='manual'){return manual?pdfFill(.44,.24,.68):pdfFill(.14,.40,.76);}
-function pdfPageHeader(page,title,ordered,pageIndex,headerImage,qrImage,manual=conductType==='manual',filterLabel=''){
- page.images.push({...headerImage});
- page.content+=`q 595 0 0 100 0 742 cm /Im1 Do Q\n`;
- page.images.push({...qrImage});page.content+='q\n'+pdfRoundedRect(495,750,84,84,6).replace('h f\n','h W n\n')+`q 84 0 0 84 495 750 cm /Im2 Do Q\nQ\n`;
- page.content+=pdfAccentFill(manual)+pdfRect(0,742,595,3,true);
- page.content+=(manual?pdfFill(.86,.77,1):pdfFill(.69,.85,1))+pdfText(36,811,9,tr('CONDUITE TECHNIQUE'),true);
- const titleLines=pdfHeaderTitleLines(title);let ty=787;
- for(const line of titleLines){page.content+=pdfFill(1,1,1)+pdfText(36,ty,20,line,true);ty-=22;}
- const lastTime=ordered.length?fmt(ordered[ordered.length-1].time):'00:00.0',counts=technicalMediaCounts(ordered);
- const media=tr('{count} fichier(s) audio',{count:counts.audio})+(counts.video?' • '+tr('{count} fichier(s) vidéo',{count:counts.video}):'');
- page.content+=(manual?pdfFill(.92,.87,.98):pdfFill(.83,.90,.98))+pdfText(36,751,8,`${ordered.length} Cue${ordered.length>1?'s':''} • ${tr("Dernière Cue :")} ${lastTime} • ${media}`);
- page.content+=pdfFill(.34,.38,.45)+pdfText(36,731,8,tr('Temps écoulé (temps restant avant la fin)'));
- if(filterLabel)page.content+=pdfAccentFill(manual)+pdfText(36,715,8,filterLabel,true);
- if(pageIndex>0)page.content+=(manual?pdfFill(.86,.77,1):pdfFill(.69,.85,1))+pdfText(438,811,8,tr('PAGE')+' '+(pageIndex+1),true);
-}
-function pdfCueLayout(entry,idx){
- const cue=entry.cue;
- const names=wrapPdfText(cue.name||`Cue ${idx+1}`,36);
- const descriptions=wrapPdfText(cue.description||tr('Aucune description'),52);
- const media=(cue.mediaActions||[]).flatMap(a=>wrapPdfText(a.kind==='stopAll'?`${tr('ARRÊT TOUS LES MÉDIAS')} • ${a.transition==='fade'?`${tr("FONDU")} ${Number(a.fadeDuration||3).toFixed(1)} s`:'CUT'}`:`${a.kind==='video'?tr('VIDÉO'):'AUDIO'} • ${a.name} • IN ${fmt(a.inPoint||0)} / OUT ${fmt(a.outPoint||a.duration||0)}${mediaLoops(a)?' • LOOP':''}${a.kind==='video'?` • ${a.muted?tr('MUETTE'):tr('SON ACTIF')}`:` • ${a.transition==='fade'?`${tr("FONDU")} ${Number(a.fadeDuration||3).toFixed(1)} s`:'CUT'}`}`,58));
- return {names,descriptions,media};
-}
-function pdfCueBlock(page,entry,idx,top,layout,context={manual:conductType==='manual',duration:projectDuration()}){
- const {cue,image}=entry,{names,descriptions,media}=layout,{manual,duration}=context;
- const blockH=Math.max(122,28+names.length*12+descriptions.length*10+(media.length?14+media.length*9:0));
- const bottom=top-blockH,child=manual&&(entry.child??isManualInternalCue(cue)),inset=child?24:0;
- if(child&&entry.showBranch!==false){
-  const last=entry.lastSibling??(()=>{const siblings=manualChildren(cues.find(c=>c.id===cue.parentMusicId));return siblings[siblings.length-1]?.id===cue.id;})();
-  const junction=top-26,trunkBottom=last?junction:bottom-10;
-  page.content+=pdfFill(.66,.60,.75)+pdfRect(44,trunkBottom,1.5,top+10-trunkBottom,true)+pdfRect(44,junction,16,1.5,true);
- }
- page.content+=pdfFill(.965,.972,.982)+pdfRoundedRect(36+inset,bottom,523-inset,blockH-6,9);
- page.content+=pdfAccentFill(manual)+pdfRoundedRect(44+inset,bottom+12,3,blockH-30,1.5);
- page.content+=pdfFill(.10,.12,.16)+pdfText(52+inset,top-22,8,`CUE ${entry.number??String(idx+1).padStart(2,'0')}`,true);
- page.content+=pdfAccentFill(manual)+pdfText(52+inset,top-40,12,manual?(isManualInternalCue(cue)?'+'+fmt(cue.relativeTime):'GO'):fmt(cue.time),true);
- if(manual)page.content+=pdfAccentFill(manual)+pdfText(52+inset,top-54,7,child?(cue.waitForGo===true?'Wait':'Next'):'Go',true);
- if(child&&entry.showBranch===false)page.content+=pdfFill(.34,.38,.45)+pdfText(52+inset,top-68,8,fmt(cue.time));
- if(!manual)page.content+=pdfFill(.34,.38,.45)+pdfText(52+inset,top-56,9,`(-${fmt(Math.max(0,duration-cue.time))})`);
- let ty=top-20;
- page.content+=pdfFill(.07,.09,.13);for(const line of names){page.content+=pdfText(137+inset,ty,10,line,true);ty-=12;}
- ty-=3;page.content+=pdfFill(.34,.38,.45);for(const line of descriptions){page.content+=pdfText(137+inset,ty,8,line);ty-=10;}
- if(media.length){ty-=3;page.content+=pdfAccentFill(manual)+pdfText(137+inset,ty,7,tr('MÉDIAS'),true);ty-=11;page.content+=pdfFill(.25,.29,.35);for(const line of media){page.content+=pdfText(137+inset,ty,7,line);ty-=9;}}
- if(image){const imIndex=page.images.length+1;page.images.push({...image});const iw=142,ih=79.9,ix=401,iy=bottom+(blockH-6-ih)/2;page.content+=pdfFill(.05,.06,.08)+pdfRoundedRect(ix-3,iy-3,iw+6,ih+6,5);page.content+=`q ${iw} 0 0 ${ih.toFixed(1)} ${ix} ${iy.toFixed(1)} cm /Im${imIndex} Do Q\n`;}
- return blockH+10;
-}
-function pdfPageFooter(page,pageIndex,pageCount,manual=conductType==='manual'){
- page.content+=pdfAccentFill(manual)+pdfRect(0,0,595,48,true);
- page.content+=pdfFill(1,1,1)+pdfText(36,30,7,tr('Toute reproduction non autorisée par l’artiste est interdite.'));
- page.content+=pdfText(36,15,7,tr('Créé avec S2A Pilot - S2A Production')+' - www.s2a-production.com');
- page.content+=pdfText(500,15,7,`Page ${pageIndex+1} / ${pageCount}`);
-}
 async function buildTechnicalPdfBytes(selected=null){
  ensureBaseCueInvariant();syncManualLinks();normalizeCueOrderAndNames();invalidateComputationCaches();
  const title=(showTitle.value||'Conduite').trim().normalize('NFC')||'Conduite',manual=conductType==='manual',duration=projectDuration(),all=cueViewOrder(),prepared=[];
@@ -3525,60 +3366,17 @@ async function buildTechnicalPdfBytes(selected=null){
    cue:{...cue,name:String(cue.name||'').normalize('NFC'),description:cueDescriptionText(cue,selected).normalize('NFC')}
   };
  });
- for(const entry of snapshot)prepared.push({...entry,image:await cueImageToJpeg(entry.cue.imageDataUrl)});
- const firstVisual=prepared.find(entry=>entry.image);
- const headerImage=firstVisual?await loadTechnicalHeaderImageFromSource(firstVisual.cue.imageDataUrl):await loadTechnicalHeaderImage(),qrImage=await loadTechnicalQrImage(),pages=[];let page=null,y=0,count=0;
- function newPage(){page={content:'',images:[]};pages.push(page);pdfPageHeader(page,manual?title+' - '+tr('Spectacle'):title,ordered,pages.length-1,headerImage,qrImage,manual,printedFilter);y=printedFilter?704:720;count=0;}
- newPage();
- for(let idx=0;idx<prepared.length;idx++){
-  const entry=prepared[idx],layout=pdfCueLayout(entry,idx),height=Math.max(122,28+layout.names.length*12+layout.descriptions.length*10+(layout.media.length?14+layout.media.length*9:0))+10;
-  if(count&&(count===5||y-height<54))newPage();
-  // Very long descriptions continue on another page rather than being lost or crossing the footer.
-  const chunks=[];let names=[...layout.names],descriptions=[...layout.descriptions],media=[...layout.media];
-  do{
-   const part={names:[],descriptions:[],media:[]};let available=y-54-38;
-   while(names.length&&available>=12){part.names.push(names.shift());available-=12;}
-   while(!names.length&&descriptions.length&&available>=10){part.descriptions.push(descriptions.shift());available-=10;}
-   if(!names.length&&!descriptions.length&&media.length&&available>=23){available-=14;while(media.length&&available>=9){part.media.push(media.shift());available-=9;}}
-   chunks.push(part);y-=pdfCueBlock(page,entry,idx,y,part,{manual,duration});count++;
-   if(names.length||descriptions.length||media.length)newPage();
-  }while(names.length||descriptions.length||media.length);
- }
- for(let i=0;i<pages.length;i++)pdfPageFooter(pages[i],i,pages.length,manual);
- return{bytes:buildPdfDocument(pages),title,pages};
+ return renderTechnicalPdfSnapshot({title,manual,duration,ordered,snapshot,printedFilter});
 }
-let pdfPreviewUrl=null,pdfPreviewDispose=null,pdfPreviewGeneration=0;
-function closePdfPreview(){
- pdfPreviewGeneration++;$('pdfPreviewDialog').close();
- if(pdfPreviewDispose){pdfPreviewDispose();pdfPreviewDispose=null;}
- $('pdfPreviewPages').replaceChildren();
- if(pdfPreviewUrl){URL.revokeObjectURL(pdfPreviewUrl);pdfPreviewUrl=null;}
- $('pdfPreviewDownload').removeAttribute('href');
-}
+
 async function generateTechnicalPdf(selected){
  const label=$('toolboxConductLabel'),old=label.textContent,generation=++pdfPreviewGeneration;pdfTechBtn.disabled=true;label.textContent=tr('Création de la conduite…');
  try{
   const {bytes,title,pages}=await buildTechnicalPdfBytes(selected);
-  if(generation!==pdfPreviewGeneration)return;
-  if(pdfPreviewDispose)pdfPreviewDispose();if(pdfPreviewUrl)URL.revokeObjectURL(pdfPreviewUrl);
-  pdfPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-  const link=$('pdfPreviewDownload');link.href=pdfPreviewUrl;link.download=`${safeFileName(title)}-conduite-technique.pdf`;
-  $('pdfPreviewTitle').textContent=`${tr("Conduite technique —")} ${title}`;$('pdfPreviewDialog').showModal();
-  const zoom=$('pdfPreviewDialog').querySelector('.pdfPreviewZoom');zoom.hidden=false;
-  try{
-   const preview=await loadTechnicalPreview();if(generation!==pdfPreviewGeneration)return;
-   pdfPreviewDispose=preview.mountTechnicalPreview(pages,title,{
-    container:$('pdfPreviewPages'),minus:$('pdfPreviewZoomOut'),plus:$('pdfPreviewZoomIn'),label:$('pdfPreviewZoomLabel'),fit:$('pdfPreviewFit')
-   });
-  }catch(previewError){
-   if(generation!==pdfPreviewGeneration)return;
-   zoom.hidden=true;const message=document.createElement('p');message.textContent=tr('L’aperçu est indisponible. Votre PDF est prêt : utilisez Télécharger.');message.setAttribute('role','status');$('pdfPreviewPages').replaceChildren(message);console.warn('PDF preview unavailable; PDF download remains available.');
-  }
+  await openGeneratedPdfPreview({bytes,title,pages},`${safeFileName(title)}-conduite-technique.pdf`,`${tr("Conduite technique —")} ${title}`,generation);
  }catch(err){window.S2APilotDiagnostics?.report('pdf',err);closePdfPreview();console.error(err);alert(tr('Impossible de générer la conduite PDF : ')+(err?.message||err));}
  finally{pdfTechBtn.disabled=false;label.textContent=old;}
 }
-$('pdfPreviewClose').addEventListener('click',closePdfPreview);
-$('pdfPreviewDialog').addEventListener('cancel',event=>{event.preventDefault();closePdfPreview();});
 function openPdfTypeFilter(){
  const dialog=$('pdfTypeDialog'),choices=$('pdfTypeChoices'),apply=$('pdfTypeApply'),epoch=copilotProjectEpoch,types=cueTypes();
  choices.replaceChildren();
@@ -5935,7 +5733,7 @@ if(typeof ResizeObserver==='function'){
 }
 
 // This manifest is requested from the network, outside the service-worker cache.
-const APP_VERSION='1.11.10',BRIDGE_VERSION='1.6.33';document.querySelector('.appVersion').textContent='Version '+APP_VERSION+' bêta';let lastVersionCheck=0,versionCheckRunning=false;
+const APP_VERSION='1.11.16',BRIDGE_VERSION='1.7.3';document.querySelector('.appVersion').textContent='Version '+APP_VERSION+' bêta';let lastVersionCheck=0,versionCheckRunning=false;
 const updateNotice=document.createElement('div');updateNotice.id='updateNotice';updateNotice.hidden=true;updateNotice.setAttribute('role','status');const updateText=document.createElement('span'),updateButton=document.createElement('button'),updateSummary=document.createElement('p');updateSummary.className='updateSummary';updateSummary.hidden=true;updateButton.type='button';updateButton.textContent=tr('Ouvrir la nouvelle version');updateText.className='updateVersionText';const updateContent=document.createElement('div');updateContent.className='updateContent';updateContent.append(updateText,updateSummary);updateNotice.append(updateContent,updateButton);const updateMain=document.querySelector('main');updateMain.insertBefore(updateNotice,updateMain.firstChild);
 function updateVersionButton(){const b=document.getElementById('updateNotice')?.querySelector('button');if(!b)return;b.disabled=locked||transportPlaying;b.title=b.disabled?tr('Quitter le mode Show et mettre la lecture en pause pour actualiser.'):'';}
 function versionIsNewer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i];}return false;}
@@ -6580,64 +6378,7 @@ document.addEventListener('visibilitychange',()=>{
 
 window.S2ACopilotTops={get:()=>clone(backstageTops),set:(projectId,tops)=>{if(projectId!==copilotProjectId)return;const normalized=normalizeBackstageTops(tops);if(JSON.stringify(normalized)!==JSON.stringify(backstageTops)){backstageTops=normalized;scheduleAutosave();}}};
 
-// BEGIN EMBEDDED TECHNICAL PREVIEW
-window.S2ATechnicalPreview=(()=>{
-// Lightweight preview for this application's own drawing instructions.
-// The PDF download and the SVG pages use the same page layout, text and JPEGs.
-const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-const color=values=>`rgb(${values.map(v=>Math.round(Number(v)*255)).join(',')})`;
-function jpegUrl(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/jpeg;base64,'+btoa(binary);}
-function svgPage(page,index,title){
- let fill='#000',stroke='#000',width=.7,clipId=null;const drawing=[];
- for(const raw of page.content.split('\n')){
-  const line=raw.trim();if(!line)continue;
-  let match;
-  if(line==='q'||line==='Q'){clipId=null;continue;}
-  if((match=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) (rg|RG)$/))){if(match[4]==='rg')fill=color(match.slice(1,4));else stroke=color(match.slice(1,4));continue;}
-  if((match=line.match(/^BT \/(F[12]) ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <([A-F\d]*)> Tj ET$/))){
-   const bytes=Uint8Array.from(match[5].match(/../g)||[],v=>parseInt(v,16));
-   const text=new TextDecoder('windows-1252').decode(bytes);
-   drawing.push(`<text x="${match[3]}" y="${-Number(match[4])}" transform="scale(1 -1)" font-family="Arial,Helvetica,sans-serif" font-size="${match[2]}" font-weight="${match[1]==='F2'?700:400}" fill="${fill}">${escapeXml(text)}</text>`);continue;
-  }
-  if((match=line.match(/^([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re ([fS])$/))){drawing.push(`<rect x="${match[1]}" y="${match[2]}" width="${match[3]}" height="${match[4]}" fill="${match[5]==='f'?fill:'none'}" stroke="${match[5]==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;}
-  if((match=line.match(/^q ([-\d.]+) 0 0 ([-\d.]+) ([-\d.]+) ([-\d.]+) cm \/Im(\d+) Do Q$/))){
-   const image=page.images[Number(match[5])-1];if(!image)throw new Error(tr('Visuel de conduite manquant'));
-   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${jpegUrl(image.bytes)}" preserveAspectRatio="none"/>`;
-   drawing.push(clipId?`<g clip-path="url(#${clipId})">${imageSvg}</g>`:imageSvg);continue;
-  }
-  if(/\b(?:m|l|c|h)\b/.test(line)){
-   const tokens=line.split(/\s+/),path=[];let args=[],paint=null,clipping=false;
-   for(const token of tokens){
-    if(/^-?\d+(?:\.\d+)?$/.test(token)){args.push(token);continue;}
-    if(token==='w'){width=Number(args.pop());args=[];continue;}
-    if(['m','l','c'].includes(token)){path.push(({m:'M',l:'L',c:'C'})[token]+args.join(' '));args=[];continue;}
-    if(token==='h'){path.push('Z');continue;}
-    if(token==='W'){clipping=true;continue;}
-    if(token==='f'||token==='S')paint=token;
-   }
-   if(clipping){clipId=`pdf-clip-${index}-${drawing.length}`;drawing.push(`<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}"/></clipPath></defs>`);continue;}
-   if(!paint)throw new Error(tr('Dessin de conduite non reconnu'));
-   drawing.push(`<path d="${path.join(' ')}" fill="${paint==='f'?fill:'none'}" stroke="${paint==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;
-  }
-  throw new Error(tr('Instruction de conduite non reconnue'));
- }
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842" role="img" aria-label="${escapeXml(tr('Page {page} sur {total}',{page:index+1,total:page.totalPages})+' — '+title)}"><title>${escapeXml(`${tr('Conduite technique')} — ${title} — page ${index+1}`)}</title><rect width="595" height="842" fill="white"/><g transform="translate(0 842) scale(1 -1)">${drawing.join('')}</g></svg>`;
-}
-function mountTechnicalPreview(pages,title,controls){
- const {container,minus,plus,label,fit}=controls;let zoom=1,disposed=false;
- const fragment=document.createDocumentFragment(),elements=[];
- pages.forEach((page,index)=>{const element=document.createElement('article');element.className='pdfPreviewPage';element.setAttribute('aria-label',tr('Page {page} sur {total}',{page:index+1,total:pages.length}));element.innerHTML=svgPage({...page,totalPages:pages.length},index,title);elements.push(element);fragment.append(element);});
- container.replaceChildren(fragment);
- function layout(){if(disposed)return;const padding=parseFloat(getComputedStyle(container).paddingLeft)*2,baseWidth=Math.min(794,Math.max(100,container.clientWidth-padding));for(const element of elements)element.style.width=`${Math.round(baseWidth*zoom)}px`;label.textContent=`${Math.round(zoom*100)} %`;minus.disabled=zoom<=1;plus.disabled=zoom>=3;}
- function change(value){const old=zoom;zoom=Math.max(1,Math.min(3,value));layout();container.scrollTop=container.scrollTop*zoom/old;}
- const zoomOut=()=>change(zoom-.25),zoomIn=()=>change(zoom+.25),fitPage=()=>{change(1);container.scrollLeft=0;};
- minus.addEventListener('click',zoomOut);plus.addEventListener('click',zoomIn);fit.addEventListener('click',fitPage);
- const observer=new ResizeObserver(layout);observer.observe(container);layout();
- return()=>{disposed=true;observer.disconnect();minus.removeEventListener('click',zoomOut);plus.removeEventListener('click',zoomIn);fit.removeEventListener('click',fitPage);container.replaceChildren();elements.length=0;};
-}
 
-return {mountTechnicalPreview};})();
-// END EMBEDDED TECHNICAL PREVIEW
 
 // Project toolbox. The plan and checklist travel with the project manifest.
 function toolClamp(value,min,max,fallback){
@@ -6736,14 +6477,23 @@ function stageShapePath(ctx,shape,size){
   ctx.closePath();
  }
 }
+function stageToolPlateau(plan){
+ const scale=Math.min(512/plan.width,355/plan.depth),width=plan.width*scale,depth=plan.depth*scale;
+ const left=(840-width)/2,logicalTop=270.5-depth/2,top=plan.audience==='top'?590-logicalTop-depth:logicalTop;
+ return {scale,width,depth,left,top,logicalTop};
+}
+function stageToolPercent(item,axis,plan=pilotTools.stagePlan){
+ const plateau=stageToolPlateau(plan),origin=axis==='x'?plateau.left:plateau.top,span=axis==='x'?plateau.width:plateau.depth;
+ return (item[axis]-origin)*100/span;
+}
 function drawStageTool(ctx,plan,selected=-1){
  const w=840,h=590,flip=plan.audience==='top',y=value=>flip?h-value:value;
  const text=(label,x,at,size,color='#31435c')=>{
   ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+size+'px Arial';ctx.fillText(label,x,at);
  };
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#f4f7fb';ctx.fillRect(0,0,w,h);
- const scale=Math.min(512/plan.width,355/plan.depth),width=plan.width*scale,depth=plan.depth*scale;
- const left=(w-width)/2,top=270.5-depth/2,front=top+depth,back=Math.min(y(top),y(front));
+ const {scale,width,depth,left,logicalTop:top}=stageToolPlateau(plan);
+ const front=top+depth,back=Math.min(y(top),y(front));
  ctx.fillStyle='#e6edf6';ctx.fillRect(28,back,784,depth);
  ctx.fillStyle='#fff';ctx.fillRect(left,back,width,depth);
  if(plan.grid){
@@ -6807,8 +6557,8 @@ function updateStageTool(){
  $('stageObjectFields').disabled=!item;
  $('stageObjectName').value=item?.name||'';$('stageObjectColor').value=item?.color||'#6452ad';
  $('stageObjectSize').value=item?String(item.size):'';$('stageObjectAngle').value=item?String(item.angle):'';
- $('stageObjectX').value=item?String(Math.round(item.x*100/840)):'';
- $('stageObjectY').value=item?String(Math.round(item.y*100/590)):'';
+ $('stageObjectX').value=item?String(Math.round(stageToolPercent(item,'x',plan))):'';
+ $('stageObjectY').value=item?String(Math.round(stageToolPercent(item,'y',plan))):'';
  for(const button of $('stageShapes').querySelectorAll('button'))button.disabled=plan.objects.length>=200;
  paintStageTool();
 }
@@ -7027,7 +6777,7 @@ function makeToolPdfPage(kind,title,background){
  page.content+=pdfFill(.88,.92,1)+pdfText(36,751,8,'S2A Production - S2A Pilot '+APP_VERSION);
  return page;
 }
-async function buildStageToolPdf(){
+async function buildStageToolPdf(preview=false){
  const plan=clone(pilotTools.stagePlan),title=showTitle.value.trim()||tr('Plan de scène');
  const canvas=document.createElement('canvas');canvas.width=1680;canvas.height=1180;
  const ctx=canvas.getContext('2d');ctx.scale(2,2);drawStageTool(ctx,plan);
@@ -7037,7 +6787,7 @@ async function buildStageToolPdf(){
  page.content+=`q 523 0 0 367.35 36 322 cm /Im${page.images.length} Do Q\n`;
  page.content+=pdfFill(.34,.38,.45)+pdfText(36,299,9,tr('Plateau')+' : '+plan.width+' × '+plan.depth+' m'+(plan.grid?' - '+tr('Grille de 1 m'):''));
  pdfPageFooter(page,0,1);
- return buildPdfDocument([page]);
+ return preview?{bytes:buildPdfDocument([page]),pages:[page],title}:buildPdfDocument([page]);
 }
 function lightingIsScenery(type){return ['leg','backdrop','spider'].includes(type);}
 function lightingBannerSource(value){
@@ -7959,7 +7709,7 @@ function initLightingPlan(){
  dialog.querySelector('.pilotToolClose').onclick=()=>dialog.close();
  for(const [id,view] of [['lightingView2d','2d'],['lightingView3d','3d'],['lightingViewRender','render']])$(id).onclick=()=>{lightingAimPick='';lightingView=view;paintLightingPlan();};
  $('lightingRotate').onclick=()=>{lightingQuarter=(lightingQuarter+1)%4;paintLightingPlan();};
- $('lightingPdf').onclick=()=>downloadToolPdf($('lightingPdf'),$('lightingPdfStatus'),buildLightingPlanPdf,'plan-de-feu');
+ $('lightingPdf').onclick=()=>previewToolPdf($('lightingPdf'),$('lightingPdfStatus'),()=>buildLightingPlanPdf(true),'plan-de-feu',tr('Plan de feu'));
  $('lightingItems').onchange=event=>{lightingAimPick='';lightingSelection=event.target.value;updateLightingPlan();};
  $('lightingAimPick').onclick=()=>{lightingAimPick=lightingAimPick?'':lightingSelection;paintLightingPlan();};
  dialog.addEventListener('close',()=>{lightingAimPick='';});
@@ -8116,7 +7866,7 @@ function lightingPositionSnapshot(plan,item){
  const {x,y,z}=lightingPosition(plan,item);
  return {x,y,z};
 }
-async function buildLightingPlanPdf(){
+async function buildLightingPlanPdf(preview=false){
  const plan=clone(pilotTools.lightingPlan),title=showTitle.value.trim()||tr('Plan de feu');
  const includeRender=lightingView==='render',quarter=lightingQuarter,background=await toolPdfHeaderImage();
  const page=makeToolPdfPage(tr('Plan de feu'),title,background),pages=[page];
@@ -8165,7 +7915,7 @@ async function buildLightingPlanPdf(){
   sheet.content+=pdfFill(.25,.32,.43)+pdfText(36,73,8,tr('X depuis la gauche vue du public, Y depuis le fond, H depuis le plateau.'));
  }
  pages.forEach((sheet,index)=>pdfPageFooter(sheet,index,pages.length));
- return buildPdfDocument(pages);
+ return preview?{bytes:buildPdfDocument(pages),pages,title}:buildPdfDocument(pages);
 }
 
 function checklistPdfIcon(key,x,y){
@@ -8188,13 +7938,13 @@ function checklistSummarySections(data,acts){
   seen.set(key,entry);return [entry];
  })})).filter(section=>section.items.length);
 }
-async function buildChecklistToolPdf({act,keys}=currentChecklistActFilter()){
+async function buildChecklistToolPdf({act,keys}=currentChecklistActFilter(),preview=false){
  const data=clone(pilotTools.checklist),show=showTitle.value.trim(),title=data.title.trim()||tr('Checklist');
  const sections=checklistPdfSections(data,keys),projectId=copilotProjectId;
  if(!sections.length)throw new Error(tr(act?'Aucun élément de checklist pour ce numéro.':'Ajoutez au moins un élément à la checklist.'));
- return renderChecklistPdf({sections,show,title,act,background:await toolPdfHeaderImage(),projectId});
+ return renderChecklistPdf({sections,show,title,act,background:await toolPdfHeaderImage(),projectId},preview);
 }
-function renderChecklistPdf({sections,show,title,act,summaryActs,background,projectId}){
+function renderChecklistPdf({sections,show,title,act,summaryActs,background,projectId},preview=false){
  const pages=[];
  let page,y;
  function newPage(){
@@ -8256,7 +8006,7 @@ function renderChecklistPdf({sections,show,title,act,summaryActs,background,proj
   y-=8;
  }
  pages.forEach((page,index)=>pdfPageFooter(page,index,pages.length));
- return buildPdfDocument(pages);
+ return preview?{bytes:buildPdfDocument(pages),pages,title}:buildPdfDocument(pages);
 }
 const checklistPdfFieldPrefix='s2a-checklist-v1-';
 let checklistPdfReaderPromise=null;
@@ -8592,13 +8342,13 @@ async function downloadChecklistActSelection(summaryOnly=false){
   if(epoch===copilotProjectEpoch&&$('checklistActZipForm').hidden&&$('checklistDialog').open)button.focus();
  }
 }
-async function downloadToolPdf(button,status,build,suffix){
- const epoch=copilotProjectEpoch,title=showTitle.value.trim()||tr('Projet S2A Pilot');
+async function previewToolPdf(button,status,build,suffix,label){
+ const epoch=copilotProjectEpoch,title=showTitle.value.trim()||tr('Projet S2A Pilot'),generation=++pdfPreviewGeneration;
  button.disabled=true;setShowText(status,tr('Création du PDF…'));
  try{
-  const bytes=await build();
-  if(epoch!==copilotProjectEpoch)return;
-  downloadBlob(new Blob([bytes],{type:'application/pdf'}),safeFileName(title)+'-'+suffix+'.pdf');
+  const result=await build();
+  if(epoch!==copilotProjectEpoch||generation!==pdfPreviewGeneration)return;
+  await openGeneratedPdfPreview(result,safeFileName(title)+'-'+suffix+'.pdf',label+' — '+result.title,generation);
   setShowText(status,tr('PDF prêt.'));
  }catch(error){setShowText(status,error.message);}
  finally{button.disabled=false;}
@@ -8805,14 +8555,13 @@ function dispatchCueOsc(cue){
   .then(()=>logPilotOsc(cue.name+' · '+tr('Envoyé en UDP')))
   .catch(error=>logPilotOsc(cue.name+' · '+error.message));
 }
+function preparePilotOscSettings(){
+ $('pilotOscIp').value=pilotOscDestination.ip||'127.0.0.1';$('pilotOscPort').value=String(pilotOscDestination.port||53000);
+ $('pilotOscEnable').checked=pilotOscEnabled;
+ $('pilotOscStatus').textContent=pilotLocalGateway?'':tr('Lancez Pilot depuis le lanceur local.');
+}
 function initPilotIntegrations(){
- const osc=$('pilotOscDialog'),status=$('pilotOscStatus');
- osc.querySelector('.pilotToolClose').onclick=()=>osc.close();
- $('pilotOscOpen').onclick=()=>openToolDialog('pilotOscDialog',()=>{
-  $('pilotOscIp').value=pilotOscDestination.ip||'127.0.0.1';$('pilotOscPort').value=String(pilotOscDestination.port||53000);
-  $('pilotOscEnable').checked=pilotOscEnabled;
-  status.textContent=pilotLocalGateway?'':tr('Lancez Pilot depuis le lanceur local.');
- });
+ const status=$('pilotOscStatus');
  $('pilotOscEnable').onchange=async event=>{
   const toggle=event.target;
   if(!toggle.checked){pilotOscEnabled=false;return;}
@@ -8852,7 +8601,7 @@ function initPilotToolbox(){
   status.textContent='';renderShowCheck();
  });
  check.querySelector('.pilotToolClose').onclick=()=>check.close();
- $('showCheckAudioSettings').onclick=()=>{check.close();$('shortcutSettingsButton').click();};
+ $('showCheckAudioSettings').onclick=()=>{check.close();openPilotSettings('audio');};
  $('showCheckRun').onclick=async()=>{
   if(showCheckBusy||pilotOutputInUse())return;
   const project=copilotProjectEpoch;
@@ -8916,7 +8665,8 @@ function initPilotToolbox(){
   button.onclick=()=>{
    const objects=pilotTools.stagePlan.objects;if(objects.length>=200)return;
    pushHistory();const offset=(objects.length%7)*16;
-   objects.push({shape:button.dataset.stageShape,name:'',color:'#6452ad',x:420+offset,y:270+offset,size:54,angle:0});
+   const plateau=stageToolPlateau(pilotTools.stagePlan);
+   objects.push({shape:button.dataset.stageShape,name:'',color:'#6452ad',x:plateau.left+plateau.width/2+offset,y:plateau.top+plateau.depth/2+offset,size:54,angle:0});
    stageToolSelection=objects.length-1;updateStageTool();savePilotTools();$('stageObjectName').focus();
   };
  }
@@ -8938,10 +8688,12 @@ function initPilotToolbox(){
    placeStageToolObject(item,item.x,item.y);updateStageTool();savePilotTools();
   };
  }
- for(const [id,axis,length] of [['stageObjectX','x',840],['stageObjectY','y',590]]){
+ for(const [id,axis] of [['stageObjectX','x'],['stageObjectY','y']]){
   $(id).onchange=event=>{
    const item=selectedStageObject();if(!item)return;
-   const value=toolClamp(event.target.valueAsNumber,0,100,item[axis]*100/length)*length/100;
+   const plateau=stageToolPlateau(pilotTools.stagePlan),origin=axis==='x'?plateau.left:plateau.top,span=axis==='x'?plateau.width:plateau.depth;
+   const percent=Number.isFinite(event.target.valueAsNumber)?event.target.valueAsNumber:stageToolPercent(item,axis);
+   const value=origin+percent*span/100;
    pushHistory();placeStageToolObject(item,axis==='x'?value:item.x,axis==='y'?value:item.y);
    updateStageTool();savePilotTools();
   };
@@ -8985,7 +8737,7 @@ function initPilotToolbox(){
  };
  canvas.addEventListener('pointerup',stopStageDrag);canvas.addEventListener('pointercancel',stopStageDrag);
  canvas.addEventListener('lostpointercapture',stopStageDrag);
- $('stagePdfDownload').onclick=()=>downloadToolPdf($('stagePdfDownload'),$('stageToolStatus'),buildStageToolPdf,'plan-de-scene');
+ $('stagePdfDownload').onclick=()=>previewToolPdf($('stagePdfDownload'),$('stageToolStatus'),()=>buildStageToolPdf(true),'plan-de-scene',tr('Plan de scène'));
  checklist.addEventListener('click',event=>{
   if(!event.target.closest('.checklistIconTrigger,.checklistIconGallery'))closeChecklistIconGallery?.();
  });
@@ -9024,7 +8776,7 @@ function initPilotToolbox(){
  $('checklistPdfDownload').onclick=()=>{
   const filter=currentChecklistActFilter();
   const suffix=filter.act?'checklist-'+safeFileName(filter.act.label):'checklist';
-  downloadToolPdf($('checklistPdfDownload'),$('checklistToolStatus'),()=>buildChecklistToolPdf(filter),suffix);
+  previewToolPdf($('checklistPdfDownload'),$('checklistToolStatus'),()=>buildChecklistToolPdf(filter,true),suffix,tr('Checklist'));
  };
 }
 let checklistRestorePreview=null;
@@ -9501,3 +9253,74 @@ window.S2APilotDiagnosticContext=()=>{
   video:actions.filter(item=>item.action.kind==='video').length};
 };
 initPilotToolbox();
+
+// BEGIN EMBEDDED TECHNICAL PREVIEW
+window.S2ATechnicalPreview=(()=>{
+// Lightweight preview for this application's own drawing instructions.
+// The PDF download and the SVG pages use the same page layout, text and JPEGs.
+const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const color=values=>`rgb(${values.map(v=>Math.round(Number(v)*255)).join(',')})`;
+function jpegUrl(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/jpeg;base64,'+btoa(binary);}
+function previewImageUrl(image){
+ if(!image.alpha)return jpegUrl(image.bytes);
+ const rgb=window.pako.inflate(image.bytes),alpha=window.pako.inflate(image.alpha),canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+ const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(image.width,image.height);
+ for(let i=0;i<alpha.length;i++){pixels.data[i*4]=rgb[i*3];pixels.data[i*4+1]=rgb[i*3+1];pixels.data[i*4+2]=rgb[i*3+2];pixels.data[i*4+3]=alpha[i];}
+ ctx.putImageData(pixels,0,0);return canvas.toDataURL('image/png');
+}
+function svgPage(page,index,title){
+ let fill='#000',stroke='#000',width=.7,clipId=null;const drawing=[];
+ for(const raw of page.content.split('\n')){
+  const line=raw.trim();if(!line)continue;
+  let match;
+  if(line==='q'||line==='Q'){clipId=null;continue;}
+  if((match=line.match(/^([\d.]+) w(?: [012] J)?(?: [012] j)?$/))){width=Number(match[1]);continue;}
+  if((match=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) (rg|RG)$/))){if(match[4]==='rg')fill=color(match.slice(1,4));else stroke=color(match.slice(1,4));continue;}
+  if((match=line.match(/^BT \/(F[12]) ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <([A-F\d]*)> Tj ET$/))){
+   const bytes=Uint8Array.from(match[5].match(/../g)||[],v=>parseInt(v,16));
+   const text=new TextDecoder('windows-1252').decode(bytes);
+   drawing.push(`<text x="${match[3]}" y="${-Number(match[4])}" transform="scale(1 -1)" font-family="Arial,Helvetica,sans-serif" font-size="${match[2]}" font-weight="${match[1]==='F2'?700:400}" fill="${fill}">${escapeXml(text)}</text>`);continue;
+  }
+  if((match=line.match(/^([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re ([fS])$/))){drawing.push(`<rect x="${match[1]}" y="${match[2]}" width="${match[3]}" height="${match[4]}" fill="${match[5]==='f'?fill:'none'}" stroke="${match[5]==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;}
+  if((match=line.match(/^q ([-\d.]+) 0 0 ([-\d.]+) ([-\d.]+) ([-\d.]+) cm \/Im(\d+) Do Q$/))){
+   const image=page.images[Number(match[5])-1];if(!image)throw new Error(tr('Visuel de conduite manquant'));
+   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${previewImageUrl(image)}" preserveAspectRatio="none"/>`;
+   drawing.push(clipId?`<g clip-path="url(#${clipId})">${imageSvg}</g>`:imageSvg);continue;
+  }
+  if(/\b(?:m|l|c|h)\b/.test(line)){
+   const tokens=line.split(/\s+/),path=[];let args=[],paint=null,clipping=false;
+   for(const token of tokens){
+    if(/^-?\d+(?:\.\d+)?$/.test(token)){args.push(token);continue;}
+    if(token==='w'){width=Number(args.pop());args=[];continue;}
+    if(['m','l','c'].includes(token)){path.push(({m:'M',l:'L',c:'C'})[token]+args.join(' '));args=[];continue;}
+    if(token==='h'){path.push('Z');continue;}
+    if(token==='W'){clipping=true;continue;}
+    if(token==='f'||token==='S')paint=token;
+   }
+   if(clipping){clipId=`pdf-clip-${index}-${drawing.length}`;drawing.push(`<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}"/></clipPath></defs>`);continue;}
+   if(!paint)throw new Error(tr('Dessin de conduite non reconnu'));
+   drawing.push(`<path d="${path.join(' ')}" fill="${paint==='f'?fill:'none'}" stroke="${paint==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;
+  }
+  throw new Error(tr('Instruction de conduite non reconnue'));
+ }
+ for(const field of page.checkboxes||[]){
+  drawing.push(`<rect x="${field.x}" y="${field.y}" width="14" height="14" fill="white" stroke="#4d5e7d" stroke-width="1"/>`);
+  if(field.checked)drawing.push(`<path d="M${field.x+3} ${field.y+7} l3 -3 l5 6" fill="none" stroke="#452b8c" stroke-width="1.8"/>`);
+ }
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842" role="img" aria-label="${escapeXml(tr('Page {page} sur {total}',{page:index+1,total:page.totalPages})+' — '+title)}"><title>${escapeXml(`${tr('Conduite technique')} — ${title} — page ${index+1}`)}</title><rect width="595" height="842" fill="white"/><g transform="translate(0 842) scale(1 -1)">${drawing.join('')}</g></svg>`;
+}
+function mountTechnicalPreview(pages,title,controls){
+ const {container,minus,plus,label,fit}=controls;let zoom=1,disposed=false;
+ const fragment=document.createDocumentFragment(),elements=[];
+ pages.forEach((page,index)=>{const element=document.createElement('article');element.className='pdfPreviewPage';element.setAttribute('aria-label',tr('Page {page} sur {total}',{page:index+1,total:pages.length}));element.innerHTML=svgPage({...page,totalPages:pages.length},index,title);elements.push(element);fragment.append(element);});
+ container.replaceChildren(fragment);
+ function layout(){if(disposed)return;const padding=parseFloat(getComputedStyle(container).paddingLeft)*2,baseWidth=Math.min(794,Math.max(100,container.clientWidth-padding));for(const element of elements)element.style.width=`${Math.round(baseWidth*zoom)}px`;label.textContent=`${Math.round(zoom*100)} %`;minus.disabled=zoom<=1;plus.disabled=zoom>=3;}
+ function change(value){const old=zoom;zoom=Math.max(1,Math.min(3,value));layout();container.scrollTop=container.scrollTop*zoom/old;}
+ const zoomOut=()=>change(zoom-.25),zoomIn=()=>change(zoom+.25),fitPage=()=>{change(1);container.scrollLeft=0;};
+ minus.addEventListener('click',zoomOut);plus.addEventListener('click',zoomIn);fit.addEventListener('click',fitPage);
+ const observer=new ResizeObserver(layout);observer.observe(container);layout();
+ return()=>{disposed=true;observer.disconnect();minus.removeEventListener('click',zoomOut);plus.removeEventListener('click',zoomIn);fit.removeEventListener('click',fitPage);container.replaceChildren();elements.length=0;};
+}
+
+return {mountTechnicalPreview};})();
+// END EMBEDDED TECHNICAL PREVIEW

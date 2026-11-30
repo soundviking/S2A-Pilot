@@ -7,7 +7,7 @@ fs.copyFileSync(path.join(vendor,'core-js-bundle/LICENSE'),path.join(out,'LICENS
 fs.copyFileSync(path.join(vendor,'whatwg-fetch/LICENSE'),path.join(out,'LICENSE-fetch.txt'));
 fs.writeFileSync(path.join(out,'polyfills.js'),fs.readFileSync(path.join(vendor,'core-js-bundle/minified.js'),'utf8')+'\n'+fs.readFileSync(path.join(vendor,'whatwg-fetch/dist/fetch.umd.js'),'utf8'));
 const hashes={};
-for(const file of ['i18n.js','app.js','technical-preview.js']){
+for(const file of ['i18n.js','app.js','technical-preview.js','technical-pdf.js','pdf-preview.js']){
  let source=fs.readFileSync(path.join(root,file),'utf8');hashes[file]=crypto.createHash('sha256').update(source).digest('hex');
  if(file==='app.js'){
  source=source.replace("if(startupSaved&&Array.isArray(startupSaved.cues))","if(!startupSaved){const previous=await S2ACompat.legacyProject();if(previous&&Array.isArray(previous.cues)){await importPackage(new File([JSON.stringify({format:'s2a-legacy-project',project:previous})],'compatibility.s2apilot.json',{type:'application/json'}));return;}}if(startupSaved&&Array.isArray(startupSaved.cues))");
@@ -17,6 +17,7 @@ for(const file of ['i18n.js','app.js','technical-preview.js']){
  source=source.replace('ctx=new(window.AudioContext||window.webkitAudioContext)();','ctx=S2ACompat.decoderContext();').replace('await ctx?.close();','/* Shared decode context: no per-file context leak on Safari 9. */').replace("if(audioContext.state==='suspended')","S2ACompat.unlock(audioContext);if(audioContext.state==='suspended')");
  source=source.replaceAll("'./technical-preview.js'","'./compat/technical-preview.es5.js'").replaceAll("'./technical-header-data.js'","'./compat/technical-header-data.js'").replaceAll("'./assets/conduite-header.webp'","'./compat/conduite-header.jpg'");
  }
+ if(file==='technical-pdf.js')source=source.replaceAll("'./technical-header-data.js'","'./compat/technical-header-data.js'").replaceAll("'./assets/conduite-header.webp'","'./compat/conduite-header.jpg'");
  const result=babel.transform(source,{presets:[['env',{targets:{ie:'11'},modules:false}]],sourceType:'script',comments:false,compact:true});
  fs.writeFileSync(path.join(out,file.replace('.js','.es5.js')),result.code+'\n');
 }

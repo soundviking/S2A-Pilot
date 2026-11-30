@@ -10,10 +10,10 @@ import re
 import secrets
 import shutil
 import signal
+import sys
 import socket
 import struct
 import subprocess
-import tempfile
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +26,7 @@ VIEWER = {
     '/diagnostics/report.js', '/i18n-catalog.js',
 }
 HOST = 'localhost:8092'
-LOCAL_ACTIONS = {'health', 'join', 'read', 'command', 'set_role', 'add_top', 'update_top', 'delete_top'}
+LOCAL_ACTIONS = {'health', 'session_info', 'leave', 'join', 'read', 'command', 'set_role', 'add_top', 'update_top', 'delete_top'}
 PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, (
     '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'
 )))
@@ -192,12 +192,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
 
-def make_server(address, hosts, backend=None, viewer=None, is_host=False):
+def make_server(address, hosts, backend=None, viewer=None, is_host=False, instance=None):
     server = ThreadingHTTPServer((address, 8092), Handler)
     server.is_host, server.hosts = is_host, hosts
     server.backend, server.viewer, server.key = backend, viewer, secrets.token_hex(24)
-    server.instance = secrets.token_hex(12)
+    server.instance = instance or secrets.token_hex(12)
     return server
+
+
+def copilot_memory(directory=None):
+    if directory is None:
+        if sys.platform == 'darwin':
+            directory = Path.home() / 'Library/Application Support/S2A Pilot/Copilot'
+        elif os.name == 'nt':
+            directory = Path(os.environ.get('APPDATA', str(Path.home()))) / 'S2A Pilot/Copilot'
+        else:
+            directory = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share'))) / 's2a-pilot/copilot'
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    identity = directory / 'instance'
+    if not identity.exists():
+        identity.write_text(secrets.token_hex(12))
+        identity.chmod(0o600)
+    return str(directory), identity.read_text().strip()
 
 
 def launch_backend(storage):
@@ -240,22 +257,22 @@ def main():
         parser.error(str(error))
     if lan and ipaddress.ip_address(lan).is_loopback:
         parser.error('--lan doit utiliser une adresse du réseau local.')
-    with tempfile.TemporaryDirectory(prefix='pilot-copilot-') as storage:
-        child, port = launch_backend(storage) if lan else (None, None)
-        try:
-            viewer = f'http://{lan}:8092/copilot/index.php' if lan else None
-            with make_server('127.0.0.1', {HOST, '127.0.0.1:8092'}, port, viewer, True) as host:
-                if lan:
-                    with make_server(lan, {f'{lan}:8092'}, port) as remote:
-                        threading.Thread(target=remote.serve_forever, daemon=True).start()
-                        print(f'Copilot local : {viewer}', flush=True)
-                        host.serve_forever()
-                else:
+    storage, instance = copilot_memory()
+    child, port = launch_backend(storage) if lan else (None, None)
+    try:
+        viewer = f'http://{lan}:8092/copilot/index.php' if lan else None
+        with make_server('127.0.0.1', {HOST, '127.0.0.1:8092'}, port, viewer, True, instance) as host:
+            if lan:
+                with make_server(lan, {f'{lan}:8092'}, port) as remote:
+                    threading.Thread(target=remote.serve_forever, daemon=True).start()
+                    print(f'Copilot local : {viewer}', flush=True)
                     host.serve_forever()
-        finally:
-            if child:
-                child.terminate()
-                child.wait()
+            else:
+                host.serve_forever()
+    finally:
+        if child:
+            child.terminate()
+            child.wait()
 
 
 def stop(signum, frame):
