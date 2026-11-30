@@ -3,3 +3,8 @@ S2A Pilot 1.11.15 bêta / Bridge 1.7.2 bêta
 Copilot : pop-up commun à Pilot et Bridge, QR à gauche et écrans à droite, code masqué sans autorisation télécommande, contour neutre pour la cue suivante. Bridge 1.7.2 : timeline de visualisation uniquement, contrôle dans QLab.
 Les cues compactées de Copilot conservent leur fonctionnement actuel.
 Les repères automatiques partagés depuis Bridge affichent les temps sans préfixe +, comme Pilot.
+Bridge : bouton PDF à gauche du filtre pour ouvrir la conduite actuelle du numéro S2A Pilot sélectionné, avec visuels, textes et temps. Fonctionne aussi avec les anciens imports.
+Options de Pilot : onglets Raccourcis clavier (dont protection contre les doubles GO), Audio et timecode, OSC. Retrait des accès Télécommande et OSC de la boîte à outils.
+Plan de scène : X/Y en pourcentage du plateau, dont centrage exact à 50 %, sans déplacement des objets existants.
+Plan de scène, plan de feu et checklist : aperçu PDF avec téléchargement depuis l’aperçu. Les cases du PDF checklist restent interactives.
+Copilot : lien mémorisé par projet/workspace, reprise automatique après réouverture de Pilot/Bridge. Arrêter le partage interdit sa reprise automatique. Expiration après 14 jours sans activité de l’hôte ; un partage expiré obtient un nouveau lien.

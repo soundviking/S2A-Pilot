@@ -341,7 +341,8 @@ try {
      $clean['cues'][]=$cleanCue;
     }
     if($usedGroups)$clean['cueGroups']=array_values($usedGroups);
-    run($db,'UPDATE sessions SET snapshot=?,updated=? WHERE id=?',[json_encode($clean,JSON_THROW_ON_ERROR),microtime(true)-max(0,min(10,(float)($state['sampleAge']??0))),$sid]);$result=['ok'=>true,'commands'=>[]];
+    $expires=time()+1209600;
+    run($db,'UPDATE sessions SET snapshot=?,updated=?,expires=? WHERE id=?',[json_encode($clean,JSON_THROW_ON_ERROR),microtime(true)-max(0,min(10,(float)($state['sampleAge']??0))),$expires,$sid]);$result=['ok'=>true,'expires'=>$expires,'commands'=>[]];
     run($db,"UPDATE remote_commands SET status='expired' WHERE sid=? AND status='pending' AND (created < ? OR instance<>?)",[$sid,microtime(true)-3,$clean['remoteInstance']]);
     if($clean['remoteEnabled']){
      $result['commands']=run($db,"SELECT c.id,c.action,c.created,c.cue_id FROM remote_commands c JOIN viewers v ON v.id=c.viewer WHERE c.sid=? AND c.status='pending' AND v.revoked=0 AND v.role='remote' AND v.remote_pin_revision=(SELECT remote_pin_revision FROM sessions WHERE id=c.sid) ORDER BY c.created LIMIT 10",[$sid])->fetchAll(PDO::FETCH_ASSOC);

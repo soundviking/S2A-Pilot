@@ -66,8 +66,9 @@ function descriptionLines(cue,types){
  if(cue.typeDescriptions&&ids.length)return ids.map(id=>({id,text:cue.typeDescriptions[id]||''})).filter(line=>line.text.trim());
  return cue.description?.trim()?[{id:ids.length===1?ids[0]:'none',text:cue.description}]:[];
 }
+$('bridgeRundownPDF').onclick=()=>{if(state&&!state.lost&&!state.editBusy&&content?.pdfAvailable)parent.postMessage({type:'s2a-show-pdf',workspaceID:state.workspaceID,contentID:content.id},'*');};
 function render(s,c){
- state=s;if(c)content=c;if(!content)return;renderFinish(s);updateTypes(s);
+ state=s;if(c)content=c;if(!content)return;renderFinish(s);updateTypes(s);$('bridgeRundownPDF').hidden=!content.pdfAvailable;$('bridgeRundownPDF').disabled=!!(s.lost||s.editBusy);$('bridgeRundownPDF').title=s.labels.rundownPDF||'Conduite PDF';$('bridgeRundownPDF').setAttribute('aria-label',s.labels.rundownPDF||'Conduite PDF');$('bridgePDFStatus').textContent=s.pdfError||'';
  document.documentElement.lang=s.language;document.body.classList.add('showLayoutIceman');document.body.classList.toggle('manualConduct',!!content.manual);
  const allCues=content.cues||[],types=new Map((content.cueTypes||[]).map(type=>[type.id,type]));
  const cues=typeSelection?allCues.filter(cue=>{const ids=typeIds(cue,types);return ids.length?ids.some(id=>typeSelection.has(id)):typeSelection.has('none');}):allCues;

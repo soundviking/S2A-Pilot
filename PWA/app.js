@@ -3035,10 +3035,25 @@ function savePilotShortcuts(){
 function closeShortcutSettings(){
  capturingShortcut=null;shortcutDialog.close();$('shortcutSettingsButton').focus();
 }
-$('shortcutSettingsButton').onclick=function(){
+const pilotSettingsTabs=[['shortcuts','pilotSettingsShortcutsTab','pilotSettingsShortcuts'],['audio','pilotSettingsAudioTab','pilotSettingsAudio'],['osc','pilotSettingsOscTab','pilotSettingsOsc']];
+let pilotSettingsActiveTab='shortcuts';
+function selectPilotSettingsTab(name,focus=false){
+ if(!pilotSettingsTabs.some(row=>row[0]===name))name='shortcuts';
+ if(capturingShortcut){capturingShortcut=null;shortcutStatus.textContent='';renderShortcutSettings();}
+ if(pilotSettingsActiveTab==='audio'&&name!=='audio'&&pilotOutputTest){pilotOutputMessage='';stopPilotOutputTest();}
+ pilotSettingsActiveTab=name;
+ for(const [key,tabID,panelID] of pilotSettingsTabs){const selected=key===name,tab=$(tabID);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;$(panelID).hidden=!selected;if(selected&&focus)tab.focus();}
+ if(name==='audio')refreshPilotOutputs();
+}
+for(const [name,tabID] of pilotSettingsTabs){
+ $(tabID).onclick=()=>selectPilotSettingsTab(name);
+ $(tabID).onkeydown=event=>{let index=pilotSettingsTabs.findIndex(row=>row[0]===pilotSettingsActiveTab);if(event.key==='ArrowRight')index=(index+1)%pilotSettingsTabs.length;else if(event.key==='ArrowLeft')index=(index+pilotSettingsTabs.length-1)%pilotSettingsTabs.length;else if(event.key==='Home')index=0;else if(event.key==='End')index=pilotSettingsTabs.length-1;else return;event.preventDefault();event.stopPropagation();selectPilotSettingsTab(pilotSettingsTabs[index][0],true);};
+}
+function openPilotSettings(tab='shortcuts'){
  cancelCueShortcut();capturingShortcut=null;shortcutStatus.textContent='';
- renderShortcutSettings();$('pilotGoGuard').value=String(goGuardMs);shortcutDialog.showModal();refreshPilotOutputs();
-};
+ renderShortcutSettings();$('pilotGoGuard').value=String(goGuardMs);preparePilotOscSettings();selectPilotSettingsTab(tab);shortcutDialog.showModal();
+}
+$('shortcutSettingsButton').onclick=()=>openPilotSettings();
 $('pilotGoGuard').onchange=function(){
  const value=this.valueAsNumber;
  if(this.validity.valid&&Number.isInteger(value)){
@@ -3585,15 +3600,12 @@ function closePdfPreview(){
  if(pdfPreviewUrl){URL.revokeObjectURL(pdfPreviewUrl);pdfPreviewUrl=null;}
  $('pdfPreviewDownload').removeAttribute('href');
 }
-async function generateTechnicalPdf(selected){
- const label=$('toolboxConductLabel'),old=label.textContent,generation=++pdfPreviewGeneration;pdfTechBtn.disabled=true;label.textContent=tr('Création de la conduite…');
- try{
-  const {bytes,title,pages}=await buildTechnicalPdfBytes(selected);
-  if(generation!==pdfPreviewGeneration)return;
+async function openGeneratedPdfPreview({bytes,title,pages},filename,heading,generation){
+ if(generation!==pdfPreviewGeneration)return;
   if(pdfPreviewDispose)pdfPreviewDispose();if(pdfPreviewUrl)URL.revokeObjectURL(pdfPreviewUrl);
   pdfPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-  const link=$('pdfPreviewDownload');link.href=pdfPreviewUrl;link.download=`${safeFileName(title)}-conduite-technique.pdf`;
-  $('pdfPreviewTitle').textContent=`${tr("Conduite technique —")} ${title}`;$('pdfPreviewDialog').showModal();
+  const link=$('pdfPreviewDownload');link.href=pdfPreviewUrl;link.download=filename;
+  $('pdfPreviewTitle').textContent=heading;document.body.append($('pdfPreviewDialog'));$('pdfPreviewDialog').showModal();
   const zoom=$('pdfPreviewDialog').querySelector('.pdfPreviewZoom');zoom.hidden=false;
   try{
    const preview=await loadTechnicalPreview();if(generation!==pdfPreviewGeneration)return;
@@ -3604,6 +3616,12 @@ async function generateTechnicalPdf(selected){
    if(generation!==pdfPreviewGeneration)return;
    zoom.hidden=true;const message=document.createElement('p');message.textContent=tr('L’aperçu est indisponible. Votre PDF est prêt : utilisez Télécharger.');message.setAttribute('role','status');$('pdfPreviewPages').replaceChildren(message);console.warn('PDF preview unavailable; PDF download remains available.');
   }
+}
+async function generateTechnicalPdf(selected){
+ const label=$('toolboxConductLabel'),old=label.textContent,generation=++pdfPreviewGeneration;pdfTechBtn.disabled=true;label.textContent=tr('Création de la conduite…');
+ try{
+  const {bytes,title,pages}=await buildTechnicalPdfBytes(selected);
+  await openGeneratedPdfPreview({bytes,title,pages},`${safeFileName(title)}-conduite-technique.pdf`,`${tr("Conduite technique —")} ${title}`,generation);
  }catch(err){window.S2APilotDiagnostics?.report('pdf',err);closePdfPreview();console.error(err);alert(tr('Impossible de générer la conduite PDF : ')+(err?.message||err));}
  finally{pdfTechBtn.disabled=false;label.textContent=old;}
 }
@@ -6709,14 +6727,23 @@ function stageShapePath(ctx,shape,size){
   ctx.closePath();
  }
 }
+function stageToolPlateau(plan){
+ const scale=Math.min(512/plan.width,355/plan.depth),width=plan.width*scale,depth=plan.depth*scale;
+ const left=(840-width)/2,logicalTop=270.5-depth/2,top=plan.audience==='top'?590-logicalTop-depth:logicalTop;
+ return {scale,width,depth,left,top,logicalTop};
+}
+function stageToolPercent(item,axis,plan=pilotTools.stagePlan){
+ const plateau=stageToolPlateau(plan),origin=axis==='x'?plateau.left:plateau.top,span=axis==='x'?plateau.width:plateau.depth;
+ return (item[axis]-origin)*100/span;
+}
 function drawStageTool(ctx,plan,selected=-1){
  const w=840,h=590,flip=plan.audience==='top',y=value=>flip?h-value:value;
  const text=(label,x,at,size,color='#31435c')=>{
   ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+size+'px Arial';ctx.fillText(label,x,at);
  };
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#f4f7fb';ctx.fillRect(0,0,w,h);
- const scale=Math.min(512/plan.width,355/plan.depth),width=plan.width*scale,depth=plan.depth*scale;
- const left=(w-width)/2,top=270.5-depth/2,front=top+depth,back=Math.min(y(top),y(front));
+ const {scale,width,depth,left,logicalTop:top}=stageToolPlateau(plan);
+ const front=top+depth,back=Math.min(y(top),y(front));
  ctx.fillStyle='#e6edf6';ctx.fillRect(28,back,784,depth);
  ctx.fillStyle='#fff';ctx.fillRect(left,back,width,depth);
  if(plan.grid){
@@ -6780,8 +6807,8 @@ function updateStageTool(){
  $('stageObjectFields').disabled=!item;
  $('stageObjectName').value=item?.name||'';$('stageObjectColor').value=item?.color||'#6452ad';
  $('stageObjectSize').value=item?String(item.size):'';$('stageObjectAngle').value=item?String(item.angle):'';
- $('stageObjectX').value=item?String(Math.round(item.x*100/840)):'';
- $('stageObjectY').value=item?String(Math.round(item.y*100/590)):'';
+ $('stageObjectX').value=item?String(Math.round(stageToolPercent(item,'x',plan))):'';
+ $('stageObjectY').value=item?String(Math.round(stageToolPercent(item,'y',plan))):'';
  for(const button of $('stageShapes').querySelectorAll('button'))button.disabled=plan.objects.length>=200;
  paintStageTool();
 }
@@ -7000,7 +7027,7 @@ function makeToolPdfPage(kind,title,background){
  page.content+=pdfFill(.88,.92,1)+pdfText(36,751,8,'S2A Production - S2A Pilot '+APP_VERSION);
  return page;
 }
-async function buildStageToolPdf(){
+async function buildStageToolPdf(preview=false){
  const plan=clone(pilotTools.stagePlan),title=showTitle.value.trim()||tr('Plan de scène');
  const canvas=document.createElement('canvas');canvas.width=1680;canvas.height=1180;
  const ctx=canvas.getContext('2d');ctx.scale(2,2);drawStageTool(ctx,plan);
@@ -7010,7 +7037,7 @@ async function buildStageToolPdf(){
  page.content+=`q 523 0 0 367.35 36 322 cm /Im${page.images.length} Do Q\n`;
  page.content+=pdfFill(.34,.38,.45)+pdfText(36,299,9,tr('Plateau')+' : '+plan.width+' × '+plan.depth+' m'+(plan.grid?' - '+tr('Grille de 1 m'):''));
  pdfPageFooter(page,0,1);
- return buildPdfDocument([page]);
+ return preview?{bytes:buildPdfDocument([page]),pages:[page],title}:buildPdfDocument([page]);
 }
 function lightingIsScenery(type){return ['leg','backdrop','spider'].includes(type);}
 function lightingBannerSource(value){
@@ -7932,7 +7959,7 @@ function initLightingPlan(){
  dialog.querySelector('.pilotToolClose').onclick=()=>dialog.close();
  for(const [id,view] of [['lightingView2d','2d'],['lightingView3d','3d'],['lightingViewRender','render']])$(id).onclick=()=>{lightingAimPick='';lightingView=view;paintLightingPlan();};
  $('lightingRotate').onclick=()=>{lightingQuarter=(lightingQuarter+1)%4;paintLightingPlan();};
- $('lightingPdf').onclick=()=>downloadToolPdf($('lightingPdf'),$('lightingPdfStatus'),buildLightingPlanPdf,'plan-de-feu');
+ $('lightingPdf').onclick=()=>previewToolPdf($('lightingPdf'),$('lightingPdfStatus'),()=>buildLightingPlanPdf(true),'plan-de-feu',tr('Plan de feu'));
  $('lightingItems').onchange=event=>{lightingAimPick='';lightingSelection=event.target.value;updateLightingPlan();};
  $('lightingAimPick').onclick=()=>{lightingAimPick=lightingAimPick?'':lightingSelection;paintLightingPlan();};
  dialog.addEventListener('close',()=>{lightingAimPick='';});
@@ -8089,7 +8116,7 @@ function lightingPositionSnapshot(plan,item){
  const {x,y,z}=lightingPosition(plan,item);
  return {x,y,z};
 }
-async function buildLightingPlanPdf(){
+async function buildLightingPlanPdf(preview=false){
  const plan=clone(pilotTools.lightingPlan),title=showTitle.value.trim()||tr('Plan de feu');
  const includeRender=lightingView==='render',quarter=lightingQuarter,background=await toolPdfHeaderImage();
  const page=makeToolPdfPage(tr('Plan de feu'),title,background),pages=[page];
@@ -8138,7 +8165,7 @@ async function buildLightingPlanPdf(){
   sheet.content+=pdfFill(.25,.32,.43)+pdfText(36,73,8,tr('X depuis la gauche vue du public, Y depuis le fond, H depuis le plateau.'));
  }
  pages.forEach((sheet,index)=>pdfPageFooter(sheet,index,pages.length));
- return buildPdfDocument(pages);
+ return preview?{bytes:buildPdfDocument(pages),pages,title}:buildPdfDocument(pages);
 }
 
 function checklistPdfIcon(key,x,y){
@@ -8161,13 +8188,13 @@ function checklistSummarySections(data,acts){
   seen.set(key,entry);return [entry];
  })})).filter(section=>section.items.length);
 }
-async function buildChecklistToolPdf({act,keys}=currentChecklistActFilter()){
+async function buildChecklistToolPdf({act,keys}=currentChecklistActFilter(),preview=false){
  const data=clone(pilotTools.checklist),show=showTitle.value.trim(),title=data.title.trim()||tr('Checklist');
  const sections=checklistPdfSections(data,keys),projectId=copilotProjectId;
  if(!sections.length)throw new Error(tr(act?'Aucun élément de checklist pour ce numéro.':'Ajoutez au moins un élément à la checklist.'));
- return renderChecklistPdf({sections,show,title,act,background:await toolPdfHeaderImage(),projectId});
+ return renderChecklistPdf({sections,show,title,act,background:await toolPdfHeaderImage(),projectId},preview);
 }
-function renderChecklistPdf({sections,show,title,act,summaryActs,background,projectId}){
+function renderChecklistPdf({sections,show,title,act,summaryActs,background,projectId},preview=false){
  const pages=[];
  let page,y;
  function newPage(){
@@ -8229,7 +8256,7 @@ function renderChecklistPdf({sections,show,title,act,summaryActs,background,proj
   y-=8;
  }
  pages.forEach((page,index)=>pdfPageFooter(page,index,pages.length));
- return buildPdfDocument(pages);
+ return preview?{bytes:buildPdfDocument(pages),pages,title}:buildPdfDocument(pages);
 }
 const checklistPdfFieldPrefix='s2a-checklist-v1-';
 let checklistPdfReaderPromise=null;
@@ -8565,13 +8592,13 @@ async function downloadChecklistActSelection(summaryOnly=false){
   if(epoch===copilotProjectEpoch&&$('checklistActZipForm').hidden&&$('checklistDialog').open)button.focus();
  }
 }
-async function downloadToolPdf(button,status,build,suffix){
- const epoch=copilotProjectEpoch,title=showTitle.value.trim()||tr('Projet S2A Pilot');
+async function previewToolPdf(button,status,build,suffix,label){
+ const epoch=copilotProjectEpoch,title=showTitle.value.trim()||tr('Projet S2A Pilot'),generation=++pdfPreviewGeneration;
  button.disabled=true;setShowText(status,tr('Création du PDF…'));
  try{
-  const bytes=await build();
-  if(epoch!==copilotProjectEpoch)return;
-  downloadBlob(new Blob([bytes],{type:'application/pdf'}),safeFileName(title)+'-'+suffix+'.pdf');
+  const result=await build();
+  if(epoch!==copilotProjectEpoch||generation!==pdfPreviewGeneration)return;
+  await openGeneratedPdfPreview(result,safeFileName(title)+'-'+suffix+'.pdf',label+' — '+result.title,generation);
   setShowText(status,tr('PDF prêt.'));
  }catch(error){setShowText(status,error.message);}
  finally{button.disabled=false;}
@@ -8778,14 +8805,13 @@ function dispatchCueOsc(cue){
   .then(()=>logPilotOsc(cue.name+' · '+tr('Envoyé en UDP')))
   .catch(error=>logPilotOsc(cue.name+' · '+error.message));
 }
+function preparePilotOscSettings(){
+ $('pilotOscIp').value=pilotOscDestination.ip||'127.0.0.1';$('pilotOscPort').value=String(pilotOscDestination.port||53000);
+ $('pilotOscEnable').checked=pilotOscEnabled;
+ $('pilotOscStatus').textContent=pilotLocalGateway?'':tr('Lancez Pilot depuis le lanceur local.');
+}
 function initPilotIntegrations(){
- const osc=$('pilotOscDialog'),status=$('pilotOscStatus');
- osc.querySelector('.pilotToolClose').onclick=()=>osc.close();
- $('pilotOscOpen').onclick=()=>openToolDialog('pilotOscDialog',()=>{
-  $('pilotOscIp').value=pilotOscDestination.ip||'127.0.0.1';$('pilotOscPort').value=String(pilotOscDestination.port||53000);
-  $('pilotOscEnable').checked=pilotOscEnabled;
-  status.textContent=pilotLocalGateway?'':tr('Lancez Pilot depuis le lanceur local.');
- });
+ const status=$('pilotOscStatus');
  $('pilotOscEnable').onchange=async event=>{
   const toggle=event.target;
   if(!toggle.checked){pilotOscEnabled=false;return;}
@@ -8825,7 +8851,7 @@ function initPilotToolbox(){
   status.textContent='';renderShowCheck();
  });
  check.querySelector('.pilotToolClose').onclick=()=>check.close();
- $('showCheckAudioSettings').onclick=()=>{check.close();$('shortcutSettingsButton').click();};
+ $('showCheckAudioSettings').onclick=()=>{check.close();openPilotSettings('audio');};
  $('showCheckRun').onclick=async()=>{
   if(showCheckBusy||pilotOutputInUse())return;
   const project=copilotProjectEpoch;
@@ -8889,7 +8915,8 @@ function initPilotToolbox(){
   button.onclick=()=>{
    const objects=pilotTools.stagePlan.objects;if(objects.length>=200)return;
    pushHistory();const offset=(objects.length%7)*16;
-   objects.push({shape:button.dataset.stageShape,name:'',color:'#6452ad',x:420+offset,y:270+offset,size:54,angle:0});
+   const plateau=stageToolPlateau(pilotTools.stagePlan);
+   objects.push({shape:button.dataset.stageShape,name:'',color:'#6452ad',x:plateau.left+plateau.width/2+offset,y:plateau.top+plateau.depth/2+offset,size:54,angle:0});
    stageToolSelection=objects.length-1;updateStageTool();savePilotTools();$('stageObjectName').focus();
   };
  }
@@ -8911,10 +8938,12 @@ function initPilotToolbox(){
    placeStageToolObject(item,item.x,item.y);updateStageTool();savePilotTools();
   };
  }
- for(const [id,axis,length] of [['stageObjectX','x',840],['stageObjectY','y',590]]){
+ for(const [id,axis] of [['stageObjectX','x'],['stageObjectY','y']]){
   $(id).onchange=event=>{
    const item=selectedStageObject();if(!item)return;
-   const value=toolClamp(event.target.valueAsNumber,0,100,item[axis]*100/length)*length/100;
+   const plateau=stageToolPlateau(pilotTools.stagePlan),origin=axis==='x'?plateau.left:plateau.top,span=axis==='x'?plateau.width:plateau.depth;
+   const percent=Number.isFinite(event.target.valueAsNumber)?event.target.valueAsNumber:stageToolPercent(item,axis);
+   const value=origin+percent*span/100;
    pushHistory();placeStageToolObject(item,axis==='x'?value:item.x,axis==='y'?value:item.y);
    updateStageTool();savePilotTools();
   };
@@ -8958,7 +8987,7 @@ function initPilotToolbox(){
  };
  canvas.addEventListener('pointerup',stopStageDrag);canvas.addEventListener('pointercancel',stopStageDrag);
  canvas.addEventListener('lostpointercapture',stopStageDrag);
- $('stagePdfDownload').onclick=()=>downloadToolPdf($('stagePdfDownload'),$('stageToolStatus'),buildStageToolPdf,'plan-de-scene');
+ $('stagePdfDownload').onclick=()=>previewToolPdf($('stagePdfDownload'),$('stageToolStatus'),()=>buildStageToolPdf(true),'plan-de-scene',tr('Plan de scène'));
  checklist.addEventListener('click',event=>{
   if(!event.target.closest('.checklistIconTrigger,.checklistIconGallery'))closeChecklistIconGallery?.();
  });
@@ -8997,7 +9026,7 @@ function initPilotToolbox(){
  $('checklistPdfDownload').onclick=()=>{
   const filter=currentChecklistActFilter();
   const suffix=filter.act?'checklist-'+safeFileName(filter.act.label):'checklist';
-  downloadToolPdf($('checklistPdfDownload'),$('checklistToolStatus'),()=>buildChecklistToolPdf(filter),suffix);
+  previewToolPdf($('checklistPdfDownload'),$('checklistToolStatus'),()=>buildChecklistToolPdf(filter,true),suffix,tr('Checklist'));
  };
 }
 let checklistRestorePreview=null;
@@ -9482,12 +9511,20 @@ window.S2ATechnicalPreview=(()=>{
 const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const color=values=>`rgb(${values.map(v=>Math.round(Number(v)*255)).join(',')})`;
 function jpegUrl(bytes){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/jpeg;base64,'+btoa(binary);}
+function previewImageUrl(image){
+ if(!image.alpha)return jpegUrl(image.bytes);
+ const rgb=window.pako.inflate(image.bytes),alpha=window.pako.inflate(image.alpha),canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+ const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(image.width,image.height);
+ for(let i=0;i<alpha.length;i++){pixels.data[i*4]=rgb[i*3];pixels.data[i*4+1]=rgb[i*3+1];pixels.data[i*4+2]=rgb[i*3+2];pixels.data[i*4+3]=alpha[i];}
+ ctx.putImageData(pixels,0,0);return canvas.toDataURL('image/png');
+}
 function svgPage(page,index,title){
  let fill='#000',stroke='#000',width=.7,clipId=null;const drawing=[];
  for(const raw of page.content.split('\n')){
   const line=raw.trim();if(!line)continue;
   let match;
   if(line==='q'||line==='Q'){clipId=null;continue;}
+  if((match=line.match(/^([\d.]+) w(?: [012] J)?(?: [012] j)?$/))){width=Number(match[1]);continue;}
   if((match=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) (rg|RG)$/))){if(match[4]==='rg')fill=color(match.slice(1,4));else stroke=color(match.slice(1,4));continue;}
   if((match=line.match(/^BT \/(F[12]) ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <([A-F\d]*)> Tj ET$/))){
    const bytes=Uint8Array.from(match[5].match(/../g)||[],v=>parseInt(v,16));
@@ -9497,7 +9534,7 @@ function svgPage(page,index,title){
   if((match=line.match(/^([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re ([fS])$/))){drawing.push(`<rect x="${match[1]}" y="${match[2]}" width="${match[3]}" height="${match[4]}" fill="${match[5]==='f'?fill:'none'}" stroke="${match[5]==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;}
   if((match=line.match(/^q ([-\d.]+) 0 0 ([-\d.]+) ([-\d.]+) ([-\d.]+) cm \/Im(\d+) Do Q$/))){
    const image=page.images[Number(match[5])-1];if(!image)throw new Error(tr('Visuel de conduite manquant'));
-   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${jpegUrl(image.bytes)}" preserveAspectRatio="none"/>`;
+   const imageSvg=`<image x="${match[3]}" y="${-(Number(match[4])+Number(match[2]))}" width="${match[1]}" height="${match[2]}" transform="scale(1 -1)" href="${previewImageUrl(image)}" preserveAspectRatio="none"/>`;
    drawing.push(clipId?`<g clip-path="url(#${clipId})">${imageSvg}</g>`:imageSvg);continue;
   }
   if(/\b(?:m|l|c|h)\b/.test(line)){
@@ -9515,6 +9552,10 @@ function svgPage(page,index,title){
    drawing.push(`<path d="${path.join(' ')}" fill="${paint==='f'?fill:'none'}" stroke="${paint==='S'?stroke:'none'}" stroke-width="${width}"/>`);continue;
   }
   throw new Error(tr('Instruction de conduite non reconnue'));
+ }
+ for(const field of page.checkboxes||[]){
+  drawing.push(`<rect x="${field.x}" y="${field.y}" width="14" height="14" fill="white" stroke="#4d5e7d" stroke-width="1"/>`);
+  if(field.checked)drawing.push(`<path d="M${field.x+3} ${field.y+7} l3 -3 l5 6" fill="none" stroke="#452b8c" stroke-width="1.8"/>`);
  }
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842" role="img" aria-label="${escapeXml(tr('Page {page} sur {total}',{page:index+1,total:page.totalPages})+' — '+title)}"><title>${escapeXml(`${tr('Conduite technique')} — ${title} — page ${index+1}`)}</title><rect width="595" height="842" fill="white"/><g transform="translate(0 842) scale(1 -1)">${drawing.join('')}</g></svg>`;
 }

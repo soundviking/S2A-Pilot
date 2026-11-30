@@ -1330,6 +1330,23 @@ body:not(.manualConduct) .goFadeHalo .goFadeTrack{stroke:#66a8ff33}
 body:not(.manualConduct) .goFadeHalo .goFadeProgress{stroke:#b9dbff}
 
 .manualWaitOption{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #9980bd;border-radius:8px}.manualWaitOption input{width:18px;height:18px;accent-color:#b58aff}
+
+/* Application settings: one panel at a time, with keyboard-accessible tabs. */
+#shortcutDialog{width:680px}
+#shortcutDialog [hidden]{display:none!important}
+#shortcutDialog .pilotSettingsTabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px;border-bottom:1px solid #30394a}
+#shortcutDialog .pilotSettingsTabs button{flex:1;min-width:0;min-height:44px;margin:0;padding:9px 12px;white-space:normal;font:inherit;font-size:14px;border:1px solid #45536a;border-radius:8px;background:#232936;color:#b9c7d9}
+#shortcutDialog .pilotSettingsTabs button[aria-selected="true"]{background:#354f6a;color:#fff;border-color:#8dbaff}
+#shortcutDialog .pilotSettingsTabs button:focus-visible{outline:2px solid #a5ceff;outline-offset:2px}
+#shortcutDialog .pilotSettingsPanel{padding:12px 0 0}
+#shortcutDialog .pilotSettingsPanel>p:first-child{margin-top:0}
+#shortcutDialog .pilotSettingsDiagnostics{margin-top:16px;border-top:1px solid #30394a;padding-top:10px;font-size:13px;color:#bdc9d9}
+#shortcutDialog .pilotSettingsDiagnostics summary{cursor:pointer}
+#shortcutDialog #pilotOscForm input{box-sizing:border-box;width:100%;min-width:0;min-height:42px;background:#131b26;color:inherit;border:1px solid #45536a;border-radius:8px;padding:8px;font:inherit}
+#shortcutDialog #pilotOscForm .toolInline{display:flex;gap:10px;flex-wrap:wrap}
+#shortcutDialog #pilotOscForm .toolInline label{flex:1;min-width:140px}
+#shortcutDialog #pilotOscHistory{max-height:12rem;overflow:auto}
+#shortcutDialog #pilotOscEnable{width:18px;height:18px;vertical-align:middle;margin-right:6px}
 </style><link rel="stylesheet" href="./copilot-dialog.css?v=1.11.15"></head>
 <body><script src="./i18n-catalog.js?v=1.11.15-bridge-remote"></script>
 <main class="spectaclePriorityLayout">
@@ -1574,8 +1591,6 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <header><h2 id="pilotToolboxTitle">Boîte à outils</h2><button class="pilotToolClose" type="button" aria-label="Fermer">×</button></header>
 <div class="pilotToolCards">
 <button id="stagePlanOpen" type="button"><strong>Plan de scène</strong><span>Implantation 2D et export PDF</span></button>
-<button id="pilotOscOpen" type="button"><strong>OSC</strong><span>Envoyer des commandes sur le réseau</span></button>
-<button id="remoteControlOpen" type="button"><strong>Télécommande</strong><span>Commander Pilot depuis un téléphone</span></button>
 <button id="lightingPlanOpen" type="button"><strong>Plan de feu</strong><span>Projecteurs, effets et supports en 2D et 3D</span></button>
 <button id="pdfTechBtn" type="button"><strong id="toolboxConductLabel">Conduite de spectacle</strong><span>Consulter et télécharger la conduite PDF</span></button>
 <button id="levelMatchOpen" type="button"><strong>Mise à niveau audio</strong><span>Équilibrer le volume des pistes</span></button>
@@ -1583,17 +1598,7 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <button id="checklistOpen" type="button"><strong>Checklist</strong><span>Préparer un PDF à cocher</span></button>
 </div>
 </dialog>
-<dialog id="pilotOscDialog" class="pilotToolDialog" aria-labelledby="pilotOscTitle">
-<header><h2 id="pilotOscTitle">OSC</h2><button class="pilotToolClose" type="button" aria-label="Fermer">×</button></header>
-<form id="pilotOscForm">
-<div class="toolInline"><label>IPv4 de destination<input id="pilotOscIp" type="text" pattern="[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+" required></label><label>Port UDP<input id="pilotOscPort" type="number" min="1" max="65535" required></label></div>
-<label>Message de test<input id="pilotOscTest" value="/pilot/test" maxlength="2000"></label>
-<button type="submit">Envoyer un test OSC</button>
-</form>
-<label><input id="pilotOscEnable" type="checkbox"> Envoyer les messages des Cues en Live</label>
-<p id="pilotOscStatus" role="status"></p>
-<details><summary>Journal OSC</summary><ol id="pilotOscHistory"></ol></details>
-</dialog>
+
 <dialog id="showCheckDialog" class="pilotToolDialog" aria-labelledby="showCheckTitle">
 <header><h2 id="showCheckTitle">Vérification avant spectacle</h2><button class="pilotToolClose" type="button" aria-label="Fermer">×</button></header>
 <div class="showCheckCards">
@@ -1628,13 +1633,13 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <label>Couleur<input id="stageObjectColor" type="color"></label>
 <label>Taille<input id="stageObjectSize" type="number" min="12" max="180" step="1"></label>
 <label>Rotation (°)<input id="stageObjectAngle" type="number" min="0" max="359" step="1"></label>
-<label>Position X (%)<input id="stageObjectX" type="number" min="0" max="100" step="1"></label>
-<label>Position Y (%)<input id="stageObjectY" type="number" min="0" max="100" step="1"></label>
+<label>Position X (%)<input id="stageObjectX" type="number" step="1"></label>
+<label>Position Y (%)<input id="stageObjectY" type="number" step="1"></label>
 </div>
 <button id="stageObjectRemove" type="button">Supprimer l’objet</button>
 </fieldset>
 </aside>
-<div class="stagePdfActions"><button class="primary" id="stagePdfDownload" type="button">Télécharger le PDF</button><p id="stageToolStatus" class="small" role="status"></p></div>
+<div class="stagePdfActions"><button class="primary" id="stagePdfDownload" type="button">Aperçu du PDF</button><p id="stageToolStatus" class="small" role="status"></p></div>
 </div>
 </dialog>
 <dialog id="lightingPlanDialog" class="pilotToolDialog pilotToolWide" aria-labelledby="lightingPlanTitle">
@@ -1649,7 +1654,7 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 </div>
 <button id="lightingAimPick" type="button" aria-pressed="false" hidden>Viser un point</button>
 <button id="lightingRotate" type="button" hidden>Tourner la vue</button>
-<button class="primary" id="lightingPdf" type="button">Télécharger le PDF</button>
+<button class="primary" id="lightingPdf" type="button">Aperçu du PDF</button>
 </div>
 <label id="lightingPaletteLabel" hidden>Couleurs du rendu<select id="lightingPalette"><option value="custom">Couleurs des projecteurs</option><option value="blue-amber">Bleu et ambre</option></select></label>
 <p class="small" id="lightingPdfStatus" role="status"></p>
@@ -1798,7 +1803,7 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <div id="checklistSections"></div>
 <button id="checklistAddSection" type="button">+ Ajouter une rubrique</button>
 <div class="checklistDocuments">
-<button class="primary" id="checklistPdfDownload" type="button">Télécharger le PDF interactif</button>
+<button class="primary" id="checklistPdfDownload" type="button">Aperçu du PDF</button>
 <details id="checklistPdfMenu">
 <summary>Options PDF</summary>
 <div class="toolInline">
@@ -1923,10 +1928,15 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 </dialog>
 <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
 <header class="shortcutDialogHeader">
-<h2 id="shortcutTitle">Raccourci clavier</h2>
+<h2 id="shortcutTitle">Réglages de Pilot</h2>
 <button type="button" id="shortcutClose" title="Fermer" aria-label="Fermer"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </header>
-<div class="shortcutDialogBody">
+<div class="pilotSettingsTabs" role="tablist" aria-label="Réglages de Pilot">
+<button id="pilotSettingsShortcutsTab" type="button" role="tab" aria-controls="pilotSettingsShortcuts" aria-selected="true" tabindex="0">Raccourcis clavier</button>
+<button id="pilotSettingsAudioTab" type="button" role="tab" aria-controls="pilotSettingsAudio" aria-selected="false" tabindex="-1">Audio et timecode</button>
+<button id="pilotSettingsOscTab" type="button" role="tab" aria-controls="pilotSettingsOsc" aria-selected="false" tabindex="-1">OSC</button>
+</div><div class="shortcutDialogBody">
+<section id="pilotSettingsShortcuts" class="pilotSettingsPanel" role="tabpanel" aria-labelledby="pilotSettingsShortcutsTab">
 <p>Cliquez sur une touche pour modifier son raccourci. La commande GO fonctionne uniquement en mode Spectacle.</p>
 <div id="shortcutList"></div>
 <section class="pilotAudioSettings" aria-labelledby="pilotGoGuardTitle">
@@ -1936,7 +1946,13 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <p class="small muted">0 ms désactive le délai. Les enchaînements automatiques suivent leurs réglages.</p>
 <p id="pilotGoGuardStatus" class="small" role="status"></p>
 </section>
-<section class="pilotAudioSettings" aria-labelledby="pilotAudioOutputTitle">
+
+
+<div class="shortcutDialogActions">
+<button type="button" id="shortcutReset">Rétablir par défaut</button>
+</div>
+<p id="shortcutStatus" role="status" aria-live="polite"></p></section>
+<section id="pilotSettingsAudio" class="pilotSettingsPanel" role="tabpanel" aria-labelledby="pilotSettingsAudioTab" hidden><section class="pilotAudioSettings" aria-labelledby="pilotAudioOutputTitle">
 <h3 id="pilotAudioOutputTitle">Sortie audio</h3>
 <label for="pilotAudioOutput">Sortie de Pilot</label>
 <select id="pilotAudioOutput"><option value="">Sortie système</option></select>
@@ -1955,15 +1971,21 @@ window.addEventListener('error',function(e){window.s2aReportBootError((e.message
 <label class="small"><input type="checkbox" id="ltcOffline"> TC hors ligne sur cet appareil</label>
 <p class="ltcOfflineNotice" id="ltcOfflineNotice" role="status" hidden></p>
 <p id="pilotAudioOutputStatus" class="small" role="status" data-no-i18n="true"></p>
+</section></section>
+<section id="pilotSettingsOsc" class="pilotSettingsPanel" role="tabpanel" aria-labelledby="pilotSettingsOscTab" hidden><h3 id="pilotOscTitle">OSC</h3>
+<form id="pilotOscForm">
+<div class="toolInline"><label>IPv4 de destination<input id="pilotOscIp" type="text" pattern="[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+" required></label><label>Port UDP<input id="pilotOscPort" type="number" min="1" max="65535" required></label></div>
+<label>Message de test<input id="pilotOscTest" value="/pilot/test" maxlength="2000"></label>
+<button type="submit">Envoyer un test OSC</button>
+</form>
+<label><input id="pilotOscEnable" type="checkbox"> Envoyer les messages des Cues en Live</label>
+<p id="pilotOscStatus" role="status"></p>
+<details><summary>Journal OSC</summary><ol id="pilotOscHistory"></ol></details>
 </section>
-<p id="shortcutStatus" role="status" aria-live="polite"></p>
-<label class="small"><input type="checkbox" id="pilotDiagnosticsEnabled" checked> Envoyer les rapports d’erreur techniques</label>
+<details class="pilotSettingsDiagnostics"><summary>Diagnostic</summary><label class="small"><input type="checkbox" id="pilotDiagnosticsEnabled" checked> Envoyer les rapports d’erreur techniques</label>
 <p class="small muted">Version, environnement, emplacements dans le code et dernières actions techniques. Les noms, notes et médias restent sur cet appareil.</p>
-<div class="shortcutDialogActions">
-<button type="button" id="shortcutReset">Rétablir par défaut</button>
-</div>
-</div>
-</dialog>
+</details>
+</div></dialog>
 <dialog id="reattachDialog" class="showLayoutDialog" aria-labelledby="reattachTitle">
 <h2 id="reattachTitle">Rattacher les sous-Cues</h2>
 <div class="reattachFields">

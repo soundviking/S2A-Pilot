@@ -27,6 +27,8 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-transport.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-presence.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-dialog.cjs
+          NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-resume.cjs
+          NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-pdf.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-countdown.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-copilot-follow.cjs
           NODE_PATH="$RUNNER_TEMP/bridge-ui-test/node_modules" node tools/test-bridge-time-editor.cjs

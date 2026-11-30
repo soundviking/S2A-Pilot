@@ -12,7 +12,7 @@ mkdir -p "$MACOS" "$RESOURCES"
 
 for S2A_ARCH in arm64 x86_64; do
   xcrun swiftc -swift-version 5 -parse-as-library \
-    "$ROOT/Sources/S2ACopilot.swift" "$ROOT/Sources/BridgeStrings.swift" "$ROOT/Sources/BridgeWorkspaceQuery.swift" "$ROOT/Sources/BridgeRuntime.swift" "$ROOT/Sources/BridgeEditing.swift" "$ROOT/Sources/BridgeFlowFilter.swift" "$ROOT/Sources/BridgeWindowChrome.swift" "$ROOT/Sources/BridgeShowView.swift" "$ROOT/Sources/BridgeRemoteControl.swift" \
+    "$ROOT/Sources/S2ACopilot.swift" "$ROOT/Sources/BridgeStrings.swift" "$ROOT/Sources/BridgeWorkspaceQuery.swift" "$ROOT/Sources/BridgeRuntime.swift" "$ROOT/Sources/BridgeEditing.swift" "$ROOT/Sources/BridgeFlowFilter.swift" "$ROOT/Sources/BridgeWindowChrome.swift" "$ROOT/Sources/BridgeShowView.swift" "$ROOT/Sources/BridgeRemoteControl.swift" "$ROOT/Sources/BridgeRundownPDF.swift" "$ROOT/Sources/BridgeShareMemory.swift" \
     -o "$BUILD/S2ACopilot-$S2A_ARCH" \
     -framework SwiftUI -framework AppKit -framework Foundation -framework WebKit \
     -module-cache-path "$BUILD/module-cache" \
