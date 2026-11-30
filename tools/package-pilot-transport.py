@@ -1,7 +1,7 @@
 """Package the beta with the matching native Bridge, preserving older releases."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-import json
+import json, re
 
 repo=Path(__file__).resolve().parents[1]
 pilot=repo/'PWA'
@@ -26,5 +26,10 @@ with ZipFile(archive,'w',ZIP_DEFLATED,compresslevel=7) as z:
 with ZipFile(archive) as z:
     assert z.testzip() is None
     assert json.loads(z.read('version.json'))['version']==version
+    shell=z.read('service-worker.js').decode().split('const APP_SHELL=[',1)[1].split('];',1)[0]
+    for url in re.findall(r"'([^']+)'",shell):
+        asset=url.split('?',1)[0].removeprefix('./') or 'index.html'
+        assert asset in z.namelist(), f'Missing offline asset: {asset}'
+    assert z.read('copilot-dialog.css') == (repo/'S2A-Copilot/build-beta/S2A Pilot Bridge.app/Contents/Resources/Show/copilot-dialog.css').read_bytes()
     assert f"APP_VERSION='{version}',BRIDGE_VERSION='{bridge}'" in z.read('app.js').decode()
 print(archive.name,archive.stat().st_size,'bytes')
