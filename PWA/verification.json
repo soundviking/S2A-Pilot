@@ -31,7 +31,8 @@
     "copilot/api.php": "00c25690e482f127f32716e3547efc5809d7ee690c9223f3f76555641e233eb7",
     "copilot/viewer.js": "8df57d8c0fa90ab74110b184ee9ea1c8d1dcef4a7f52dfb6f969215c78dae339",
     "copilot/viewer.css": "35217beff86283ffdad16b191a5f4357b6449ad15d90a3ec7c676c0bba87026d",
-    "technical-preview.js": "2f745ae9ef0cf9b4eace706577ec7e60b04d2085ac6084e933d7e6a31dacd3fc"
+    "technical-preview.js": "2f745ae9ef0cf9b4eace706577ec7e60b04d2085ac6084e933d7e6a31dacd3fc",
+    "pilot-local.py": "22126cb27ad93e347f24664fb407e941aaa321fdc28d801871a7b6d66d431896"
   },
   "copilot": {
     "php": "8.3",
@@ -59,5 +60,6 @@
   "stage_plateau_percentages": "passed 3 aspect ratios / 2 audience sides",
   "tool_pdf_previews": "passed Chromium / all images / PDF download / interactive checklist",
   "copilot_restart": "passed Pilot automatic resume and explicit stop",
-  "copilot_inactive_expiry": "passed real PHP 8.3 + SQLite, host-only 14-day renewal and HTTP 410"
+  "copilot_inactive_expiry": "passed real PHP 8.3 + SQLite, host-only 14-day renewal and HTTP 410",
+  "copilot_local_restart": "passed stable local relay identity/storage"
 }
