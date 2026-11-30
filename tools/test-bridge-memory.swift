@@ -8,7 +8,7 @@ import Foundation
         precondition(BridgeShareMemory.load("../workspace/a",directory:root)==credentials,"Relaunch must recover the exact saved link")
         precondition(BridgeShareMemory.load("workspace-b",directory:root)==nil,"Workspaces must stay isolated")
         let file = BridgeShareMemory.file("../workspace/a",directory:root)
-        precondition(file.deletingLastPathComponent().standardizedFileURL==root.standardizedFileURL)
+        precondition(file.deletingLastPathComponent().standardizedFileURL.path==root.standardizedFileURL.path)
         let attributes = try FileManager.default.attributesOfItem(atPath:file.path)
         precondition((attributes[.posixPermissions] as! NSNumber).intValue==0o600,"Host credentials are owner-only")
         BridgeShareMemory.remove("../workspace/a",directory:root)
