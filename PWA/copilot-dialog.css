@@ -1,0 +1,43 @@
+/* Canonical Copilot popup: bundled unchanged in Pilot and native Bridge. */
+#copilotDialog{box-sizing:border-box;width:760px;width:min(760px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;padding:24px;border:1px solid #52627a;border-radius:16px;background:#1b1f27;color:#f4f6f8;font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:left;color-scheme:dark}
+#copilotDialog *{box-sizing:border-box}
+#copilotDialog [hidden]{display:none!important}
+#copilotDialog::backdrop{background:#000a}
+#copilotDialog a{color:#a5ceff}
+#copilotDialog p{margin:0 0 12px}
+#copilotDialog label{display:block;margin:0;font:inherit;color:inherit}
+#copilotDialog button{display:inline-block;width:auto;min-width:0;min-height:44px;padding:10px 14px;margin:4px 0;border:1px solid #3b4352;border-radius:10px;background:#232936;color:#f4f6f8;font:inherit;line-height:1.4;text-align:center;white-space:normal;cursor:pointer;box-shadow:none}
+#copilotDialog button:disabled{opacity:.5;cursor:default}
+#copilotDialog button:focus-visible,#copilotDialog input:focus-visible{outline:2px solid #a5ceff;outline-offset:2px}
+#copilotDialog input{display:block;min-width:0;width:100%;height:44px;margin:0;padding:8px 10px;border:1px solid #3b4352;border-radius:10px;background:#11151e;color:#f4f6f8;font:inherit;line-height:1.4;box-shadow:none}
+#copilotDialog .copilotDialogHeading{position:sticky;top:-24px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#1b1f27;margin:-24px -24px 16px;padding:12px 16px;border-bottom:1px solid #3b4352}
+#copilotDialog .copilotDialogHeading h2{margin:0;font:700 20px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;color:inherit}
+#copilotDialog #copilotClose{flex:none;width:44px;height:44px;padding:0;margin:0;font-size:28px;line-height:1}
+#copilotDialog .copilotShareGrid{display:flex;align-items:stretch;gap:20px;margin:16px 0}
+#copilotDialog #copilotQr{position:relative;flex:none;box-sizing:border-box;background:white;padding:16px;width:252px;height:252px;margin:0}
+#copilotDialog #copilotQr img,#copilotDialog #copilotQr canvas{max-width:220px}
+#copilotDialog #copilotQr .copilotQrLogo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:60px;height:60px;border:4px solid white;border-radius:13px;background:white;box-sizing:border-box}
+#copilotDialog .copilotConnections{display:flex;flex:1;min-width:0;height:252px;flex-direction:column;margin:0;padding:0;background:none;border:0;border-radius:0}
+#copilotDialog #copilotCount{flex:none;margin:0 0 8px;font-weight:600}
+#copilotDialog #copilotMembers{flex:1;min-height:0;overflow:auto;margin:0;padding:0;list-style:none}
+#copilotDialog #copilotMembers li{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px;padding:6px 10px;border:1px solid hsl(var(--member-hue),32%,34%);border-radius:10px;background:hsl(var(--member-hue),28%,19%)}
+#copilotDialog #copilotMembers span{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+#copilotDialog #copilotMembers button{flex:none;margin:0;padding:8px 10px}
+#copilotDialog .copilotLinkTools{margin:0 0 12px}
+#copilotDialog .copilotLinkRow,#copilotDialog .copilotPinRow{display:flex;align-items:center;gap:8px;margin-top:6px}
+#copilotDialog .copilotLinkRow input{flex:1}
+#copilotDialog .copilotLinkRow button,#copilotDialog .copilotPinRow button{flex:none;margin:0}
+#copilotDialog .copilotRemoteToggle{display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:12px 0;cursor:pointer}
+#copilotDialog #copilotRemoteEnabled{display:inline-block;flex:none;width:18px;height:18px;margin:0;padding:0;accent-color:#66a8ff}
+#copilotDialog .copilotPinControls{margin:0 0 12px}
+#copilotDialog #copilotRemotePin{flex:1;max-width:220px;text-align:center;letter-spacing:.22em}
+#copilotDialog #copilotPinStatus{margin:6px 0 0;font-size:13px;color:#bed0e6}
+#copilotDialog #copilotPinStatus:empty{display:none}
+#copilotDialog details{margin-top:10px}
+#copilotDialog summary{cursor:pointer}
+#copilotDialog .shareActive{color:#52d69a}
+#copilotDialog .shareStopped{color:#ff737b}
+.copilotLive{box-shadow:0 0 10px #4ad8aa!important}
+@media(max-width:640px){#copilotDialog .copilotShareGrid{flex-direction:column;align-items:center;gap:16px}#copilotDialog .copilotConnections{flex:auto;width:100%;height:auto;max-height:180px}#copilotDialog #copilotMembers{flex:auto;max-height:140px}#copilotDialog .copilotLinkRow{flex-wrap:wrap}#copilotDialog .copilotLinkRow input{flex-basis:100%}}
+
+@media(max-width:360px){#copilotDialog{padding:16px}#copilotDialog .copilotDialogHeading{top:-16px;margin:-16px -16px 16px}}

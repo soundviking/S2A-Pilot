@@ -1,3 +1,7 @@
+## 1.11.15 bêta — Bridge 1.7.2 bêta
+
+Pop-up Copilot partagé par Pilot et Bridge : QR à gauche, écrans à droite, code télécommande masqué quand les télécommandes sont désactivées. La cue suivante reste encadrée en gris neutre dans Copilot. Bridge affiche la timeline sans commander QLab.
+
 # Pilot 1.11.14 bêta / Bridge 1.7.1 bêta
 
 - Retrait des boutons lecture/pause, retour au début, de l’intitulé Contrôle QLab et des boutons −10 s sur les Cues.

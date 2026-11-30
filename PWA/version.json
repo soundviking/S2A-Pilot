@@ -1,11 +1,11 @@
 {
-  "version": "1.11.14",
+  "version": "1.11.15",
   "releaseNotes": {
-    "fr": "Bridge 1.7.1 : contrôle uniquement par la timeline, y compris pendant la lecture. Boutons lecture/pause, retour au début et −10 s retirés.",
-    "en": "Bridge 1.7.1: timeline-only control, including during playback. Play/pause, restart and −10 s buttons removed.",
-    "es": "Bridge 1.7.1: control solo desde la línea de tiempo, incluso durante la reproducción. Botones de reproducción/pausa, reinicio y −10 s eliminados.",
-    "de": "Bridge 1.7.1: Steuerung nur über die Zeitleiste, auch während der Wiedergabe. Wiedergabe/Pause-, Neustart- und −10-s-Tasten entfernt."
+    "fr": "Copilot : pop-up commun à Pilot et Bridge, QR à gauche et écrans à droite, code masqué sans autorisation télécommande, contour neutre pour la cue suivante. Bridge 1.7.2 : timeline de visualisation uniquement, contrôle dans QLab. Les repères automatiques reçus de Bridge affichent les temps sans préfixe +, comme Pilot.",
+    "en": "Copilot: shared Pilot and Bridge popup, QR on the left and screens on the right, PIN hidden when remotes are disabled, neutral next-cue border. Bridge 1.7.2: display-only timeline; control stays in QLab. Automatic Bridge cue times have no + prefix, matching Pilot.",
+    "es": "Copilot: ventana común para Pilot y Bridge, QR a la izquierda y pantallas a la derecha, código oculto si los mandos están desactivados y borde neutro para la siguiente cue. Bridge 1.7.2: línea de tiempo solo de visualización; control desde QLab. Los tiempos automáticos de Bridge se muestran sin el prefijo +, como en Pilot.",
+    "de": "Copilot: gemeinsames Fenster für Pilot und Bridge, QR links und Bildschirme rechts, PIN bei deaktivierten Fernbedienungen ausgeblendet, neutraler Rahmen der nächsten Cue. Bridge 1.7.2: Zeitleiste nur zur Anzeige; Steuerung in QLab. Automatische Bridge-Cue-Zeiten erscheinen wie in Pilot ohne + davor."
   },
   "channel": "beta",
-  "revision": "bridge-timeline-only"
+  "revision": "shared-copilot-dialog"
 }

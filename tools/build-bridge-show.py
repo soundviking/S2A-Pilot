@@ -17,8 +17,8 @@ shutil.copy2(repo/'PWA/copilot-assets/qrcode.js',out/'qrcode.js')
 # Use the same dialog and its scoped styles as Pilot.
 dialog=re.search(r'<dialog id="copilotDialog".*?</dialog>',html,re.S).group()
 shell=out/'index.html'
-shell.write_text(shell.read_text().replace('<!-- COPILOT_DIALOG -->',dialog))
-rules=[line for line in html.splitlines() if line.startswith(('#copilotDialog','.copilotDialogHeading','#copilotQr','.copilotMemberConnected'))]
-rules.extend(line.replace('#copilotButton','#shareBridge') for line in html.splitlines() if line.startswith('#copilotButton'))
-(out/'copilot-dialog.css').write_text('\n'.join(rules)+'\n'+(repo/'S2A-Copilot/Show/copilot-dialog.css').read_text())
+source=shell.read_text()
+assert source.count('<!-- COPILOT_DIALOG -->') == 1, 'Bridge must use the canonical Pilot dialog'
+shell.write_text(source.replace('<!-- COPILOT_DIALOG -->',dialog))
+shutil.copy2(repo/'PWA/copilot-dialog.css',out/'copilot-dialog.css')
 shutil.copy2(repo/'PWA/copilot-assets/copilot-logo.png',out/'copilot-logo.png')

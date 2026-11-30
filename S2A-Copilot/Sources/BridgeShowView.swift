@@ -90,6 +90,14 @@ struct BridgeShowWebView: NSViewRepresentable {
         private var zoomPanel:BridgeZoomPanel?
         private weak var model: AppModel?
 
+        private func activeShareMessage(_ share: Share) -> String {
+            guard let expires = share.expires else { return "Partage actif" }
+            let formatter = DateFormatter()
+            formatter.dateStyle = .short
+            formatter.timeStyle = .none
+            return "Partage actif · lien valable jusqu’au " + formatter.string(from: Date(timeIntervalSince1970: expires)) + "."
+        }
+
         private struct Share: Decodable {
             let id: String
             let host: String
@@ -97,6 +105,7 @@ struct BridgeShowWebView: NSViewRepresentable {
             let backstage: Bool?
             let bridgeRemoteProtocol: Int?
             let remotePinRevision: Int?
+            let expires: Double?
         }
         private static let relay = URL(string:"https://pilot.s2a-production.com/copilot/")!
         private var share: Share?
@@ -238,7 +247,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                     lastTopSync = .distantPast
                     shareLocked = false
                     webView?.evaluateJavaScript("window.S2ABridge.shareMembers({viewers:[],locked:false,now:0})",completionHandler:nil)
-                    shareUI("Partage actif · Régie, Backstage et Télécommande",link:shareLink(created))
+                    shareUI(activeShareMessage(created),link:shareLink(created))
                     shareTask = Task { @MainActor [weak self] in
                         while !Task.isCancelled {
                             await self?.publishShare()
@@ -269,7 +278,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                     showMembers(members)
                     lastTopSync = Date()
                 }
-                shareUI("Partage actif · Régie, Backstage et Télécommande",link:shareLink(share))
+                shareUI(activeShareMessage(share),link:shareLink(share))
             } catch {
                 remoteInstance = UUID().uuidString
                 guard !Task.isCancelled,self.share?.id == share.id else { return }
@@ -445,12 +454,7 @@ struct BridgeShowWebView: NSViewRepresentable {
             var localState = state
             localState["elapsed"] = displayedClock?.elapsed ?? 0
             localState["running"] = displayedClock.map { $0.running && !$0.paused } ?? false
-            localState["transportEnabled"] = displayed != nil && !model.synchronizationLost && !model.isBusy && !model.bridgeEditInFlight && !model.bridgeTransportBusy
-            localState["seekEnabled"] = imported?.conductType != "manual" && (imported != nil || ["audio","video"].contains(displayed?.kind.lowercased() ?? ""))
-            localState["transportBusy"] = model.bridgeTransportBusy
-            localState["transportError"] = model.bridgeTransportError.isEmpty ? "" : L(model.bridgeTransportError)
             var localLabels = labels
-            localLabels["seek"] = L("Position dans la conduite")
             localLabels["connectedCount"] = L("{count} écran(s) connecté(s)")
             localState["labels"] = localLabels
             // Remote viewers keep following QLab while the local operator browses another number.
@@ -535,11 +539,6 @@ struct BridgeShowWebView: NSViewRepresentable {
                 let filters = values.compactMap(BridgeFlowFilter.init(rawValue:))
                 guard filters.count == values.count else { return }
                 model?.setVisualCueFilters(Set(filters))
-                return
-            }
-            if body["type"] as? String == "transport", let data = try? JSONSerialization.data(withJSONObject:body),
-               let request = try? JSONDecoder().decode(BridgeTransportRequest.self,from:data) {
-                model?.controlBridgeTransport(request)
                 return
             }
             if body["type"] as? String == "select", let id = body["id"] as? String {

@@ -4,7 +4,7 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 ?><!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.13-bridge-remote"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.15-copilot-dialog"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
 <body><main>
 <header><img src="copilot-logo.png" alt="S2A Copilot"><div><strong>S2A Copilot · bêta</strong><p>Conduite en direct</p></div><time id="backstageCountdown" role="timer" aria-label="Temps avant le prochain Top" hidden></time><button type="button" title="Copier le diagnostic de connexion" id="connectionIndicator" class="connectionIndicator joining" role="status" aria-live="polite"><span id="connectionLabel">À rejoindre</span></button></header>
 <p id="status" role="status">Connexion au partage…</p>
@@ -53,4 +53,4 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; scrip
 <script src="../diagnostics/report.js?v=1.11.10" data-version="1.11.10" data-surface="Copilot"></script>
 <dialog id="remotePinDialog" aria-labelledby="remotePinTitle"><form id="remotePinForm"><h2 id="remotePinTitle" data-pin-i18n="Code télécommande">Code télécommande</h2><label for="switchRemotePin" data-pin-i18n="Saisissez exactement 4 chiffres.">Saisissez exactement 4 chiffres.</label><input id="switchRemotePin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required><p id="remotePinError" role="status" aria-live="polite"></p><div class="topActions"><button type="submit" data-pin-i18n="Déverrouiller">Déverrouiller</button><button id="remotePinCancel" type="button" data-pin-i18n="Annuler">Annuler</button></div></form></dialog>
 <script src="../i18n-catalog.js?v=1.11.10"></script>
-<script src="viewer.js?v=1.11.13-bridge-remote"></script></body></html>
+<script src="viewer.js?v=1.11.15-copilot-dialog"></script></body></html>

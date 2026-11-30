@@ -128,15 +128,16 @@ window.S2ABridge={closeZoom,render(state,newContent){latest=state;if(newContent)
   if(!selected)delete host.dataset.follow;
   if(!visible.length)host.textContent=state.roots.length?(state.labels.noMatch||'Aucune Cue pour ce filtre.'):state.labels.wait;
  }
- shareElement('bridgeRemoteAllowedLabel').textContent=state.labels.allowRemote||'Autoriser les télécommandes';
- shareElement('bridgeRemotePinLabel').textContent=state.labels.remoteCode||'Code télécommande';
- shareElement('bridgeRemoteSave').textContent=state.labels.apply||'Appliquer';
+ shareElement('copilotRemoteAllowedLabel').textContent=state.labels.allowRemote||'Autoriser les télécommandes';
+ shareElement('copilotRemotePinLabel').textContent=state.labels.remoteCode||'Code télécommande';
+ shareElement('copilotPinSave').textContent=state.labels.apply||'Appliquer';
  updateEditor(state);send();}};
 let confirmedRemotePin='';
 const shareElement=id=>document.getElementById(id);
-function saveRemoteSettings(){notify({type:'remoteSettings',pin:shareElement('bridgeRemotePin').value,enabled:shareElement('bridgeRemoteEnabled').checked});}
-shareElement('bridgeRemoteSave').onclick=saveRemoteSettings;
-shareElement('bridgeRemoteEnabled').onchange=saveRemoteSettings;
+function updateRemotePinVisibility(){shareElement('copilotPinControls').hidden=!shareElement('copilotRemoteEnabled').checked;}
+function saveRemoteSettings(){updateRemotePinVisibility();notify({type:'remoteSettings',pin:shareElement('copilotRemotePin').value,enabled:shareElement('copilotRemoteEnabled').checked});}
+shareElement('copilotPinSave').onclick=saveRemoteSettings;
+shareElement('copilotRemoteEnabled').onchange=saveRemoteSettings;
 const shareDialog=shareElement('copilotDialog'),shareLink=shareElement('copilotLink'),shareQR=shareElement('copilotQr');
 shareElement('shareBridge').onclick=()=>{shareDialog.showModal();notify({type:'share'});};
 for(const [id,type] of Object.entries({copilotStart:'share',copilotCopy:'copyShare',copilotStop:'stopShare',copilotLock:'lockShare',copilotHealth:'healthShare',copilotDiagnostic:'diagnoseShare'})){
@@ -150,9 +151,9 @@ shareDialog.addEventListener('click',e=>{
 });
 shareElement('copilotSetup').querySelector('a').onclick=e=>{e.preventDefault();notify({type:'hostingHelp'});};
 window.S2ABridge.shareStatus=({message,link,active,remotePin='',remoteEnabled=false,remoteSettingsBusy=false})=>{
- if(remotePin!==confirmedRemotePin){shareElement('bridgeRemotePin').value=remotePin;confirmedRemotePin=remotePin;}
- shareElement('bridgeRemoteEnabled').checked=remoteEnabled;
- for(const id of ['bridgeRemoteSave','bridgeRemoteEnabled','bridgeRemotePin'])shareElement(id).disabled=remoteSettingsBusy||!active;
+ if(remotePin!==confirmedRemotePin){shareElement('copilotRemotePin').value=remotePin;confirmedRemotePin=remotePin;}
+ shareElement('copilotRemoteEnabled').checked=remoteEnabled;updateRemotePinVisibility();
+ for(const id of ['copilotPinSave','copilotRemoteEnabled','copilotRemotePin'])shareElement(id).disabled=remoteSettingsBusy||!active;
  const status=shareElement('copilotStatus');status.textContent=message;
  const prefix=['Partage actif','Partage arrêté'].find(text=>message.startsWith(text));
  if(prefix){
@@ -183,6 +184,6 @@ window.S2ABridge.shareMembers=({viewers,locked,now})=>{
  }
 };
 frame.addEventListener('load',send);
-window.addEventListener('message',event=>{if(event.source!==frame.contentWindow)return;if(event.data?.type==='s2a-show-ready'){send();return;}if(event.data?.type==='s2a-show-transport'){if(latest&&!latest.lost&&latest.transportEnabled&&content?.id&&event.data.contentID===content.id&&!editor.open&&zoom.hidden){const action=event.data.action,position=Number(event.data.position);if(action==='seek'&&latest.seekEnabled&&Number.isFinite(position)&&position>=0&&position<=content.duration)notify({type:'transport',workspaceID:latest.workspaceID,cueID:content.id,action,...(action==='seek'?{position}:{})});}return;}if(event.data?.type==='s2a-show-edit'){openShowEditor(event.data.id,event.data.contentID);return;}if(event.data?.type==='s2a-show-zoom'&&event.data.src){previousFocus=document.activeElement;zoom.querySelector('img').src=event.data.src;zoom.querySelector('img').alt=event.data.title||'';zoom.querySelector('button').textContent=latest.labels.close;zoom.querySelector('.hint').textContent=latest.labels.zoomBack;zoom.hidden=false;document.querySelector('.workspace').inert=true;zoom.querySelector('button').focus();window.webkit?.messageHandlers.bridgeShow.postMessage({type:'zoom',open:true,src:event.data.src,title:event.data.title||''});}});
+window.addEventListener('message',event=>{if(event.source!==frame.contentWindow)return;if(event.data?.type==='s2a-show-ready'){send();return;}if(event.data?.type==='s2a-show-edit'){openShowEditor(event.data.id,event.data.contentID);return;}if(event.data?.type==='s2a-show-zoom'&&event.data.src){previousFocus=document.activeElement;zoom.querySelector('img').src=event.data.src;zoom.querySelector('img').alt=event.data.title||'';zoom.querySelector('button').textContent=latest.labels.close;zoom.querySelector('.hint').textContent=latest.labels.zoomBack;zoom.hidden=false;document.querySelector('.workspace').inert=true;zoom.querySelector('button').focus();window.webkit?.messageHandlers.bridgeShow.postMessage({type:'zoom',open:true,src:event.data.src,title:event.data.title||''});}});
 zoom.addEventListener('click',()=>closeZoom());document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!zoom.hidden){e.preventDefault();closeZoom();}});
 })();

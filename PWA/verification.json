@@ -1,5 +1,5 @@
 {
-  "version": "1.11.14",
+  "version": "1.11.15",
   "export": {
     "paths": [
       "media/Bande scène.WAV",
@@ -18,19 +18,20 @@
   "typing": true,
   "dialogs": true,
   "errors": [],
-  "pilot": "1.11.14",
-  "bridge": "1.7.1",
+  "pilot": "1.11.15",
+  "bridge": "1.7.2",
   "real_qlab_show_executed": false,
   "native_macos_build": "pending CI",
   "bridge_transport_ui": "passed",
   "bridge_regressions": "passed",
   "sha256": {
-    "app.js": "d773a6004db30ddec64e55999a5872da3197f74c2e5d73eb7f9db4fc68b50a84",
-    "copilot-host.js": "c9f568f99308945dae5dd24c5690f0a584bceae75a98cf4f3dd8c91b4e59fa65",
+    "app.js": "832135aebfd958ac123bc40dbce69e948e29f99f51bca52bfdef6b2768aa515b",
+    "copilot-host.js": "312d31e2d16bf3ebc01dca19e0f70ada103c1f48c0870a3c5b4ed45f9f2cd32b",
+    "copilot-dialog.css": "54914378fd8e3518728b61d72d8f1dc9e17e41182b658f506f4f136c594c4456",
     "copilot/api.php": "0aff63396372620c3a3b0db7e1210062633a7bdd3c2977fbd65b541d1476cf6f",
-    "copilot/viewer.js": "40ea091c5cfadee1a031c5fbb789aab2a23a5659509a38df4870b47d984ab196"
+    "copilot/viewer.js": "8df57d8c0fa90ab74110b184ee9ea1c8d1dcef4a7f52dfb6f969215c78dae339",
+    "copilot/viewer.css": "35217beff86283ffdad16b191a5f4357b6449ad15d90a3ec7c676c0bba87026d"
   },
-  "bridge_actual_mouse_seek": "passed",
   "copilot": {
     "php": "8.3",
     "sqlite": true,
@@ -44,5 +45,10 @@
     "real_browser_multitab": true
   },
   "legacy_es5_export_keyboard": "passed",
-  "bridge_timeline_only": "passed"
+  "bridge_timeline_readonly": "passed",
+  "copilot_dialog_shared": "passed",
+  "copilot_pin_visibility": "passed",
+  "copilot_dialog_responsive": "passed Chromium 1280/375/320",
+  "copilot_next_cue_neutral_border": "passed Chromium",
+  "copilot_bridge_automatic_time_format": "passed"
 }

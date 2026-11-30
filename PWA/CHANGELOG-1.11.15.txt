@@ -1,0 +1,5 @@
+S2A Pilot 1.11.15 bêta / Bridge 1.7.2 bêta
+
+Copilot : pop-up commun à Pilot et Bridge, QR à gauche et écrans à droite, code masqué sans autorisation télécommande, contour neutre pour la cue suivante. Bridge 1.7.2 : timeline de visualisation uniquement, contrôle dans QLab.
+Les cues compactées de Copilot conservent leur fonctionnement actuel.
+Les repères automatiques partagés depuis Bridge affichent les temps sans préfixe +, comme Pilot.

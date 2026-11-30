@@ -66,46 +66,12 @@ function descriptionLines(cue,types){
  if(cue.typeDescriptions&&ids.length)return ids.map(id=>({id,text:cue.typeDescriptions[id]||''})).filter(line=>line.text.trim());
  return cue.description?.trim()?[{id:ids.length===1?ids[0]:'none',text:cue.description}]:[];
 }
-let scrub=null;
-function seekTo(position){
- if(!state?.transportEnabled||!state.seekEnabled||state.lost||!content?.id||!Number.isFinite(position))return;
- parent.postMessage({type:'s2a-show-transport',contentID:content.id,action:'seek',position:Math.max(0,Math.min(content.duration,position))},'*');
-}
-const transportTimeline=$('timeline');transportTimeline.tabIndex=0;transportTimeline.setAttribute('role','slider');
-function scrubTime(event){const rect=transportTimeline.getBoundingClientRect();return Math.max(0,Math.min(content.duration,(event.clientX-rect.left)/Math.max(1,rect.width)*content.duration));}
-transportTimeline.addEventListener('pointerdown',event=>{
- if(event.button!==0||!state?.transportEnabled||!state.seekEnabled||state.lost||!content?.duration)return;
- event.preventDefault();scrub={pointer:event.pointerId,contentID:content.id,time:scrubTime(event)};transportTimeline.setPointerCapture(event.pointerId);
- $('progress').style.width=(scrub.time/content.duration*100)+'%';$('clock').textContent=fmt(scrub.time);
-});
-transportTimeline.addEventListener('pointermove',event=>{
- if(!scrub||scrub.pointer!==event.pointerId)return;
- scrub.time=scrubTime(event);$('progress').style.width=(scrub.time/content.duration*100)+'%';$('clock').textContent=fmt(scrub.time);
-});
-transportTimeline.addEventListener('pointerup',event=>{
- if(!scrub||scrub.pointer!==event.pointerId)return;
- const target=scrub;scrub=null;
- if(target.contentID===content.id)seekTo(scrubTime(event));
-});
-for(const type of ['pointercancel','lostpointercapture'])transportTimeline.addEventListener(type,()=>{scrub=null;});
-function transportKey(event){
- if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target!==transportTimeline)return;
- if(!state?.transportEnabled||!state.seekEnabled||state.lost||!content?.id)return;
- if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
- event.preventDefault();event.stopPropagation();
- if(!event.repeat)seekTo(event.key==='Home'?0:event.key==='End'?content.duration:state.elapsed+(event.key==='ArrowRight'?5:-5));
-}
-document.addEventListener('keydown',transportKey,true);
-function renderTransport(s){
- $('bridgeTransportError').textContent=s.transportError||'';
- transportTimeline.setAttribute('aria-label',s.labels.seek||'Position');transportTimeline.setAttribute('aria-valuemin','0');transportTimeline.setAttribute('aria-valuemax',String(content.duration||0));transportTimeline.setAttribute('aria-valuenow',String(scrub?.time??s.elapsed??0));transportTimeline.setAttribute('aria-valuetext',fmt(scrub?.time??s.elapsed));transportTimeline.setAttribute('aria-disabled',String(!s.transportEnabled||!s.seekEnabled||s.lost));
-}
 function render(s,c){
- state=s;if(c)content=c;if(!content)return;if(scrub&&(scrub.contentID!==content.id||s.lost))scrub=null;renderFinish(s);updateTypes(s);renderTransport(s);
+ state=s;if(c)content=c;if(!content)return;renderFinish(s);updateTypes(s);
  document.documentElement.lang=s.language;document.body.classList.add('showLayoutIceman');document.body.classList.toggle('manualConduct',!!content.manual);
  const allCues=content.cues||[],types=new Map((content.cueTypes||[]).map(type=>[type.id,type]));
  const cues=typeSelection?allCues.filter(cue=>{const ids=typeIds(cue,types);return ids.length?ids.some(id=>typeSelection.has(id)):typeSelection.has('none');}):allCues;
- const t=scrub?.time??s.elapsed,d=content.duration||0;let actual=-1;
+ const t=s.elapsed,d=content.duration||0;let actual=-1;
  for(let i=0;i<allCues.length;i++)if(Number.isFinite(allCues[i].time)&&allCues[i].time<=t+.0001)actual=i;
  const active=cues.findIndex(cue=>cue.id===allCues[actual]?.id);
  const next=content.generic?(cues[active+1]||null):(cues.find(cue=>Number.isFinite(cue.time)&&cue.time>t+.0001)||null);

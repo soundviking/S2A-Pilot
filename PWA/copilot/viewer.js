@@ -402,7 +402,7 @@ function renderRows(state,display,next,automatic,groupFor){
   if(imageSource){const image=document.createElement('img');image.src=imageSource;image.alt='';visual.append(image);}
   else {visual.classList.add('showOverviewPlaceholder');const logo=document.createElement('img');logo.className='pilotCuePlaceholder';logo.src='../icons/s2a-pilot-512.png';logo.alt='';visual.append(logo);}
   const time=document.createElement('span');time.className='overviewTime';
-  time.textContent=cue.child?'+'+clock(cue.time):state.manual?'GO':state.bridge?'':clock(cue.time);
+  time.textContent=cue.child?(state.manual?'+':'')+clock(cue.time):state.manual?'GO':state.bridge?'':clock(cue.time);
   const details=document.createElement('div');details.className='overviewContent';
   const h=document.createElement('h2');h.className='overviewName';h.textContent=cue.name;
   const badges=remoteCueIds(cue,display.types).map(id=>remoteCueTypeBadge(display.types.get(id)));

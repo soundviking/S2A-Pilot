@@ -7,7 +7,7 @@
   "target": "ES5 / Safari 9",
   "sourceSHA256": {
     "i18n.js": "1af8f24d59bc3726bbb103d1e1b898924a5be29ddcdfdf7464aad4c2e39161b4",
-    "app.js": "d773a6004db30ddec64e55999a5872da3197f74c2e5d73eb7f9db4fc68b50a84",
+    "app.js": "832135aebfd958ac123bc40dbce69e948e29f99f51bca52bfdef6b2768aa515b",
     "technical-preview.js": "a4c77a37ba127514d62f008f1310cf34dd3d50b80eb448644f179691686197b2"
   }
 }

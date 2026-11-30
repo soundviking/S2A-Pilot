@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id),endpoint=new URL('./copilot/api.php',loc
 const remoteInstance=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
 let remoteConnectionEpoch=0,pinUpdating=false;
 const pinText=key=>window.S2AStrings?.text(key)||key;
+function updateRemotePinVisibility(){$('copilotPinControls').hidden=!$('copilotRemoteEnabled').checked;}
 function newRemotePin(){
  const value=new Uint32Array(1);
  do{crypto.getRandomValues(value);}while(value[0]>=4294960000);
@@ -50,7 +51,7 @@ async function tick(){const current=session;if(!current||busy||stopping||pinUpda
 function savedShares(){try{return JSON.parse(localStorage.getItem(storageKey)||'{}');}catch{return {};}}
 function remember(current){try{const all=savedShares();for(const id of Object.keys(all))if(all[id].expires*1000<Date.now())delete all[id];all[current.projectId]=current;localStorage.setItem(storageKey,JSON.stringify(all));}catch{say('Partage créé, mais ce navigateur ne peut pas mémoriser son lien.');}}
 function forget(current){if(!current)return;try{const all=savedShares();delete all[current.projectId];localStorage.setItem(storageKey,JSON.stringify(all));}catch{}}
-function mount(current){session=current;cycle=0;$('copilotRemoteEnabled').checked=false;$('copilotRemotePin').value=current.remotePin||'';$('copilotPinStatus').textContent='';restoreUI();$('copilotQr').replaceChildren();$('copilotLink').value=current.url;new QRCode($('copilotQr'),{text:current.url,width:220,height:220,correctLevel:QRCode.CorrectLevel.H});const logo=document.createElement('img');logo.className='copilotQrLogo';logo.src='./copilot-assets/copilot-logo.png';logo.alt='S2A Copilot';$('copilotQr').append(logo);}
+function mount(current){session=current;cycle=0;$('copilotRemoteEnabled').checked=false;updateRemotePinVisibility();$('copilotRemotePin').value=current.remotePin||'';$('copilotPinStatus').textContent='';restoreUI();$('copilotQr').replaceChildren();$('copilotLink').value=current.url;new QRCode($('copilotQr'),{text:current.url,width:220,height:220,correctLevel:QRCode.CorrectLevel.H});const logo=document.createElement('img');logo.className='copilotQrLogo';logo.src='./copilot-assets/copilot-logo.png';logo.alt='S2A Copilot';$('copilotQr').append(logo);}
 async function endOldProject(){const old=session;if(!old)return;clearSession();try{await api('publish',old.host,{id:old.id,state:{schema:1,show:false,playing:false,title:'',cues:[]}});}catch{}say('Conduite changée. Son ancien lien reste valable jusqu’à son expiration.');}
 async function startShare(){
  if(starting)return;starting=true;const button=$('copilotStart');button.disabled=true;
@@ -75,13 +76,13 @@ window.addEventListener('online',()=>{if(!session||stopping)return;if(busy){urge
 window.S2ACopilotBeforeExport=async()=>{const current=session;if(!current||current.projectId!==window.S2ACopilotState().projectId)return;try{const data=await api('members',current.host,{id:current.id});if(Array.isArray(data.tops))window.S2ACopilotTops.set(current.projectId,data.tops);await window.S2ACopilotPersist();}catch(error){if(error.status===410){forget(current);clearSession();return;}throw new Error('Impossible de récupérer les derniers Tops Backstage. Rétablissez la connexion puis enregistrez à nouveau.');}};
 if($('copilotDiagnostic'))$('copilotDiagnostic').onclick=async()=>{const report=JSON.stringify(window.S2ACopilotHostDiagnostics(),null,2);try{await navigator.clipboard.writeText(report);say('Diagnostic de connexion copié.');}catch{alert(report);}};
 const unlock=()=>{window.S2ACopilotUnlock?.().catch(()=>say('Activez la sortie audio depuis Pilot avant de commander la lecture.'));};
-$('copilotRemoteEnabled').checked=false;
+$('copilotRemoteEnabled').checked=false;updateRemotePinVisibility();
 $('copilotRemoteEnabled').onchange=async()=>{
- const current=session,enabled=$('copilotRemoteEnabled').checked;remoteConnectionEpoch++;clearTimeout(timer);if(enabled)unlock();
+ updateRemotePinVisibility();const current=session,enabled=$('copilotRemoteEnabled').checked;remoteConnectionEpoch++;clearTimeout(timer);if(enabled)unlock();
  if(!current)return;pinUpdating=true;$('copilotRemoteEnabled').disabled=true;
  try{await api('set_remote_enabled',current.host,{id:current.id,enabled});}
- catch(error){if(session===current)$('copilotRemoteEnabled').checked=false;say(error.message);}
- finally{pinUpdating=false;$('copilotRemoteEnabled').disabled=false;if(session===current&&!busy)tick();}
+ catch(error){if(session===current)$('copilotRemoteEnabled').checked=false;updateRemotePinVisibility();say(error.message);}
+ finally{updateRemotePinVisibility();pinUpdating=false;$('copilotRemoteEnabled').disabled=false;if(session===current&&!busy)tick();}
 };
 $('copilotPinSave').onclick=async()=>{
  const current=session;if(!current||pinUpdating)return;const button=$('copilotPinSave');button.disabled=true;
