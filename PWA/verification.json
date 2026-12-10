@@ -32,7 +32,6 @@
     "technical-preview.js": "2f745ae9ef0cf9b4eace706577ec7e60b04d2085ac6084e933d7e6a31dacd3fc",
     "copilot-host.js": "4ba9031b1990999983713af6fde392c4d208cf5a4a69677fc693c72b06eecea3",
     "copilot/api.php": "00c25690e482f127f32716e3547efc5809d7ee690c9223f3f76555641e233eb7",
-    "copilot/viewer.js": "8df57d8c0fa90ab74110b184ee9ea1c8d1dcef4a7f52dfb6f969215c78dae339",
     "pilot-local.py": "22126cb27ad93e347f24664fb407e941aaa321fdc28d801871a7b6d66d431896"
   },
   "copilot": {
@@ -69,5 +68,7 @@
   "bridge_share_memory_native": "passed",
   "bridge_pdf_shared_engine": "passed Chromium byte equality for auto / images+types / manual",
   "bridge_pdf_shared_popup": "passed identical geometry / close / zoom / native download",
-  "bridge_pdf_material_button": "passed Google picture_as_pdf + localized Conduite label"
+  "bridge_pdf_material_button": "passed Google picture_as_pdf + localized Conduite label",
+  "copilot_regie_focus": "pending CI",
+  "copilot_revision": "1.11.16-copilot-focus1"
 }

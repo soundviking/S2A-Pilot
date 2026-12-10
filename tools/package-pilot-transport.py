@@ -1,7 +1,7 @@
 """Package the beta with the matching native Bridge, preserving older releases."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-import json, re
+import json, re, hashlib
 
 repo=Path(__file__).resolve().parents[1]
 pilot=repo/'PWA'
@@ -12,6 +12,7 @@ native=out/f'S2A-Pilot-Bridge-{bridge}-app.zip'
 assert native.is_file()
 verification=json.loads((pilot/'verification.json').read_text())
 verification.update(native_macos_build='passed',native_regressions='passed',applescript_qlab_dictionary='passed',bridge_pdf_native='passed',bridge_share_memory_native='passed')
+verification['sha256'].update({name:hashlib.sha256((pilot/name).read_bytes()).hexdigest() for name in ('copilot/viewer.js','copilot/viewer.css','copilot/index.php')})
 (pilot/'verification.json').write_text(json.dumps(verification,ensure_ascii=False,indent=2)+'\n')
 archive=out/f'S2A-Pilot-{version}-beta.zip'
 assert not archive.exists()

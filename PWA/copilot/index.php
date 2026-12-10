@@ -4,7 +4,7 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 ?><!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.16-copilot-dialog"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S2A Copilot — bêta</title><link rel="icon" href="copilot-logo.png"><link rel="stylesheet" href="viewer.css?v=1.11.16-copilot-focus1"><link rel="stylesheet" href="pilot-show-cards.css?v=1.6.19"></head>
 <body><main>
 <header><img src="copilot-logo.png" alt="S2A Copilot"><div><strong>S2A Copilot · bêta</strong><p>Conduite en direct</p></div><time id="backstageCountdown" role="timer" aria-label="Temps avant le prochain Top" hidden></time><button type="button" title="Copier le diagnostic de connexion" id="connectionIndicator" class="connectionIndicator joining" role="status" aria-live="polite"><span id="connectionLabel">À rejoindre</span></button></header>
 <p id="status" role="status">Connexion au partage…</p>
@@ -41,6 +41,7 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; scrip
 <button id="remoteCueTypeAll" type="button">Tout afficher</button>
 </details>
 <button id="remoteCompactToggle" type="button" aria-pressed="false" hidden>Vue compacte</button>
+<button id="regieFocusToggle" type="button" aria-label="Suivi automatique des cues" aria-pressed="true" title="Suivi automatique actif — consulter librement" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 2v2.06A8 8 0 0 0 4.06 11H2v2h2.06A8 8 0 0 0 11 19.94V22h2v-2.06A8 8 0 0 0 19.94 13H22v-2h-2.06A8 8 0 0 0 13 4.06V2zm1 16a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-10a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button>
 </div>
 <div id="rows"></div>
 <section id="backstage" hidden><div id="backstageTools" class="backstageTools" hidden><button id="addTop" type="button">+ Top</button><span>Tops partagés · équipe Backstage</span></div><p id="backstageFeedback" role="status" aria-live="polite"></p><div id="topList" aria-label="Tops Backstage"></div><p id="noTops">Aucun Top pour le moment.</p></section>
@@ -53,4 +54,4 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; scrip
 <script src="../diagnostics/report.js?v=1.11.10" data-version="1.11.10" data-surface="Copilot"></script>
 <dialog id="remotePinDialog" aria-labelledby="remotePinTitle"><form id="remotePinForm"><h2 id="remotePinTitle" data-pin-i18n="Code télécommande">Code télécommande</h2><label for="switchRemotePin" data-pin-i18n="Saisissez exactement 4 chiffres.">Saisissez exactement 4 chiffres.</label><input id="switchRemotePin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required><p id="remotePinError" role="status" aria-live="polite"></p><div class="topActions"><button type="submit" data-pin-i18n="Déverrouiller">Déverrouiller</button><button id="remotePinCancel" type="button" data-pin-i18n="Annuler">Annuler</button></div></form></dialog>
 <script src="../i18n-catalog.js?v=1.11.10"></script>
-<script src="viewer.js?v=1.11.16-copilot-dialog"></script></body></html>
+<script src="viewer.js?v=1.11.16-copilot-focus1"></script></body></html>

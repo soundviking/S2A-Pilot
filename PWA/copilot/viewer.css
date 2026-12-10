@@ -62,7 +62,7 @@ html,body{overscroll-behavior-y:none}
 #rows .showOverviewRow {margin-bottom:12px}
 #rows .showOverviewRow .overviewVisual img {float:none;max-width:none;max-height:none;margin:0}
 #rows .showOverviewRow .overviewName {margin:0}
-#rows .showOverviewRow:not(.isActive):not(.isNext) .overviewDescription {display:none}
+#rows .showOverviewRow:not(.isActive):not(.isNext):not(.regieExpanded) .overviewDescription {display:none}
 #rows .showOverviewRow .showNextCountdown {grid-column:4;justify-self:end;margin:0}
 #topCueField:not([hidden]) {display:grid;gap:6px}
 #topCue {width:100%;font:inherit;background:#141922;color:#f4f6f8;padding:8px;border:1px solid #52627a;border-radius:8px}
@@ -216,3 +216,13 @@ body.isRemoteControl{height:100vh;height:var(--phone-viewport-height,100dvh);ove
 
 /* Upcoming cue stays neutral; current-cue and countdown indicators are independent. */
 #rows .showOverviewRow.next:not(.active){border-color:#343b47}
+
+/* Régie only: local independent reading, never an active-cue or remote-control style. */
+#remoteListTools #regieFocusToggle{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #53627a;border-radius:9px;background:#232b39;color:#b5c5db;touch-action:manipulation}
+#regieFocusToggle svg{width:24px;height:24px;pointer-events:none}
+#remoteListTools #regieFocusToggle[aria-pressed=true]{color:#a7d4ff;border-color:#76aef2;background:#243a55}
+#remoteListTools #regieFocusToggle[aria-pressed=false]{color:#ffd18a;border-color:#d6a34e;background:#332c21}
+#regieFocusToggle:focus-visible,#rows .regieCueReadable:focus-visible{outline:2px solid #b7d5ff;outline-offset:3px}
+#rows .regieCueReadable{cursor:pointer}
+#rows .regieExpanded:not(.isActive):not(.isNext){border-color:#65758d}
+body.isRegieBrowsing{overflow-anchor:none}
