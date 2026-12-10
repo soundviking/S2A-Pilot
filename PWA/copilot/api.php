@@ -15,11 +15,20 @@ function textValue($value,int $max): string {if(!is_string($value)||strlen($valu
 function sharedTops(PDO $db,string $sid): array {
  return run($db,"SELECT t.id,t.time,t.text,t.revision,t.cue_id AS cueID,CASE WHEN v.revoked=0 THEN v.name WHEN t.author_id='' THEN t.author_label ELSE 'Équipe' END AS author FROM tops t LEFT JOIN viewers v ON v.id=t.author_id WHERE t.sid=? ORDER BY t.time,t.id",[$sid])->fetchAll(PDO::FETCH_ASSOC);
 }
+// A lease belongs to one browser page. Closing one tab must not hide another.
+function activeMembers(PDO $db,string $sid): array {
+ return run($db,"SELECT * FROM (SELECT v.id,v.name,v.role,v.revoked,CASE WHEN v.presence_version=1 THEN COALESCE((SELECT MAX(c.seen) FROM viewer_connections c WHERE c.viewer_id=v.id AND c.closed=0),0) ELSE v.seen END AS seen FROM viewers v WHERE v.sid=?) WHERE revoked=0 AND seen>=CAST(? AS REAL) ORDER BY seen DESC",[$sid,microtime(true)-8])->fetchAll(PDO::FETCH_ASSOC);
+}
+function remoteAvailable(array $session): bool {
+ $state=json_decode($session['snapshot'],true);
+ return (bool)$session['remote_allowed'] && $session['remote_pin_hash']!=='' && ((int)$session['bridge']===0 || (bool)$session['remote_capable']) && ($state['remoteEnabled']??false)===true && microtime(true)-(float)$session['updated']<=4;
+}
 function remotePinHash(string $sid,string $pin,string $secret): string {
  if(!preg_match('/^[0-9]{4}$/D',$pin))fail(400,'Saisissez exactement 4 chiffres.');
  return hash_hmac('sha256','remote-pin:'.$sid.':'.$pin,$secret);
 }
 function requireRemotePin(PDO $db,array $session,array $input,string $secret): void {
+ if(!remoteAvailable($session))fail(403,(int)$session['bridge']!==0?'Les télécommandes sont désactivées dans Bridge.':'Les télécommandes sont désactivées dans Pilot.');
  if((int)$session['bridge']!==0&&!(bool)$session['remote_capable'])fail(403,'La télécommande est indisponible pour cette version de Bridge.');
  if($session['remote_pin_hash']==='')fail(403,(int)$session['bridge']!==0?'Configurez le code télécommande dans Bridge.':'Configurez le code télécommande dans Pilot.');
  run($db,'DELETE FROM admission_limits WHERE expires < ?',[time()]);
@@ -63,7 +72,7 @@ try {
  if(strlen($body)>450000)fail(413,'Conduite trop volumineuse pour Copilot.');
  $input=json_decode($body,true,32,JSON_THROW_ON_ERROR);if(!is_array($input))fail(400,'Requête invalide.');
  $action=$_GET['action']??'';
- $allowed=['health','create','join','read','publish','members','revoke','lock','stop','add_top','update_top','delete_top','command','remote_ack','set_role','set_remote_pin'];if(!in_array($action,$allowed,true))fail(404,'Action inconnue.');
+ $allowed=['health','create','join','read','publish','members','revoke','lock','stop','add_top','update_top','delete_top','command','remote_ack','set_role','set_remote_pin','set_remote_enabled','session_info','leave'];if(!in_array($action,$allowed,true))fail(404,'Action inconnue.');
  $config=is_file(__DIR__.'/config.php')?require __DIR__.'/config.php':[];
  $serverSecret=$config['server_secret']??$config['host_key_hash']??'';
  if(!preg_match('/^[a-f0-9]{64}$/',$serverSecret))unavailable('configuration','Le paquet Copilot doit être installé avec sa configuration.');
@@ -90,8 +99,8 @@ try {
  $columns=$db->query('PRAGMA table_info(viewers)')->fetchAll(PDO::FETCH_COLUMN,1);
  if(!in_array('role',$columns,true))try{$db->exec("ALTER TABLE viewers ADD COLUMN role TEXT NOT NULL DEFAULT 'technician'");}catch(PDOException $e){if(!in_array('role',$db->query('PRAGMA table_info(viewers)')->fetchAll(PDO::FETCH_COLUMN,1),true))throw $e;}
  // Additive migrations preserve existing invitations, members and Backstage annotations.
- foreach(['sessions'=>['remote_pin_hash'=>"TEXT NOT NULL DEFAULT ''",'remote_pin_revision'=>'INTEGER NOT NULL DEFAULT 0','remote_capable'=>'INTEGER NOT NULL DEFAULT 0'],
-          'viewers'=>['remote_pin_revision'=>'INTEGER NOT NULL DEFAULT 0']] as $table=>$fields){
+ foreach(['sessions'=>['remote_pin_hash'=>"TEXT NOT NULL DEFAULT ''",'remote_pin_revision'=>'INTEGER NOT NULL DEFAULT 0','remote_capable'=>'INTEGER NOT NULL DEFAULT 0','remote_allowed'=>'INTEGER NOT NULL DEFAULT 0'],
+          'viewers'=>['remote_pin_revision'=>'INTEGER NOT NULL DEFAULT 0','presence_version'=>'INTEGER NOT NULL DEFAULT 0']] as $table=>$fields){
   foreach($fields as $name=>$definition){
    if(in_array($name,$db->query('PRAGMA table_info('.$table.')')->fetchAll(PDO::FETCH_COLUMN,1),true))continue;
    try{$db->exec('ALTER TABLE '.$table.' ADD COLUMN '.$name.' '.$definition);}
@@ -99,6 +108,8 @@ try {
   }
  }
  $db->exec('CREATE INDEX IF NOT EXISTS viewer_session ON viewers(sid)');
+ $db->exec('CREATE TABLE IF NOT EXISTS viewer_connections(viewer_id TEXT NOT NULL,client_id TEXT NOT NULL,seen REAL NOT NULL,closed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(viewer_id,client_id))');
+ run($db,'DELETE FROM viewer_connections WHERE seen < ?',[microtime(true)-60]);
  $db->exec('CREATE TABLE IF NOT EXISTS tops(id TEXT PRIMARY KEY,sid TEXT NOT NULL,time REAL NOT NULL,text TEXT NOT NULL,author_id TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1)');
  $topColumns=$db->query('PRAGMA table_info(tops)')->fetchAll(PDO::FETCH_COLUMN,1);
  if(!in_array('author_label',$topColumns,true))try{$db->exec("ALTER TABLE tops ADD COLUMN author_label TEXT NOT NULL DEFAULT ''");}catch(PDOException $e){if(!in_array('author_label',$db->query('PRAGMA table_info(tops)')->fetchAll(PDO::FETCH_COLUMN,1),true))throw $e;}
@@ -112,6 +123,7 @@ try {
  run($db,'DELETE FROM remote_commands WHERE created < ?',[microtime(true)-60]);
  if($action==='create'||random_int(1,50)===1){run($db,'DELETE FROM tops WHERE sid IN (SELECT id FROM sessions WHERE expires < ?)',[time()]);run($db,'DELETE FROM viewers WHERE sid IN (SELECT id FROM sessions WHERE expires < ?)',[time()]);run($db,'DELETE FROM sessions WHERE expires < ?',[time()]);}
  $auth=$_SERVER['HTTP_AUTHORIZATION']??$_SERVER['REDIRECT_HTTP_AUTHORIZATION']??'';$credential=str_starts_with($auth,'Bearer ')?substr($auth,7):'';
+ if($action==='leave'&&$credential==='')$credential=textValue($input['token']??'',48);
  if($action==='health'){$result=['ok'=>true,'module'=>'copilot-relay-1','private_storage'=>true];}
  elseif($action==='create'){
   // Public beta sharing: no account, installation key or device activation in the UI.
@@ -144,21 +156,41 @@ try {
   $db->exec('BEGIN IMMEDIATE');
   $session=run($db,'SELECT * FROM sessions WHERE id=?',[$sid])->fetch(PDO::FETCH_ASSOC);
   if(!$session||$session['stopped']||$session['expires']<time())fail(410,'Ce partage est terminé ou a expiré.');
-  if($action==='join'){
+  if($action==='session_info'){
+   if(!hash_equals($session['invite'],digest($credential)))fail(403,'Lien de partage incorrect.');
+   $roles=(int)$session['bridge']===1?['technician']:['technician','backstage'];
+   if(remoteAvailable($session))$roles[]='remote';
+   $result=['roles'=>$roles,'remoteEnabled'=>in_array('remote',$roles,true)];
+  }elseif($action==='join'){
    if(!hash_equals($session['invite'],digest($credential)))fail(403,'Lien de partage incorrect.');
    if((int)$session['bridge']===1&&($input['role']??'technician')!=='technician')fail(400,'Ce partage Bridge est réservé à la Régie.');
    if($session['locked'])fail(403,'Les nouvelles connexions sont fermées.');
    $name=trim(textValue($input['name']??'',120));if($name==='')fail(400,'Indiquez votre nom.');
-   if((int)run($db,'SELECT count(*) FROM viewers WHERE sid=? AND revoked=0',[$sid])->fetchColumn()>=50)fail(429,'Limite de 50 écrans atteinte pour ce partage.');
+   if(count(activeMembers($db,$sid))>=50)fail(429,'Limite de 50 écrans atteinte pour ce partage.');
    $role=$input['role']??'technician';if(!in_array($role,['technician','backstage','remote'],true))fail(400,'Choisissez Régie, Backstage ou Télécommande.');
    if($role==='remote')requireRemotePin($db,$session,$input,$serverSecret);
    $id=bin2hex(random_bytes(12));$view=token();run($db,'INSERT INTO viewers(id,sid,credential,name,seen,role) VALUES(?,?,?,?,?,?)',[$id,$sid,digest($view),$name,microtime(true),$role]);
    if($role==='remote')run($db,'UPDATE viewers SET remote_pin_revision=? WHERE id=?',[(int)$session['remote_pin_revision'],$id]);
    $result=['viewer'=>$id,'token'=>$view,'role'=>$role,'expires'=>(int)$session['expires']];
-  }elseif(in_array($action,['read','add_top','update_top','delete_top','command','set_role'],true)){
+  }elseif(in_array($action,['read','add_top','update_top','delete_top','command','set_role','leave'],true)){
    $viewer=run($db,'SELECT * FROM viewers WHERE sid=? AND credential=?',[$sid,digest($credential)])->fetch(PDO::FETCH_ASSOC);
    if(!$viewer||$viewer['revoked'])fail(403,'Votre accès a été retiré.');
-   run($db,'UPDATE viewers SET seen=? WHERE id=?',[microtime(true),$viewer['id']]);
+   $client=textValue($input['clientId']??'',32);
+   if($client!==''&&!preg_match('/^[a-f0-9]{32}$/D',$client))fail(400,'Connexion invalide.');
+   if($action==='leave'){
+    if($client==='')fail(400,'Connexion invalide.');
+    // Keep a short tombstone so an in-flight read cannot resurrect a closed page.
+    run($db,'INSERT INTO viewer_connections(viewer_id,client_id,seen,closed) VALUES(?,?,?,1) ON CONFLICT(viewer_id,client_id) DO UPDATE SET seen=excluded.seen,closed=1',[$viewer['id'],$client,microtime(true)]);
+    run($db,'UPDATE viewers SET presence_version=1 WHERE id=?',[$viewer['id']]);
+    $result=['ok'=>true];
+   }else{
+    if($client!==''){
+     $lease=run($db,'INSERT INTO viewer_connections(viewer_id,client_id,seen) VALUES(?,?,?) ON CONFLICT(viewer_id,client_id) DO UPDATE SET seen=excluded.seen WHERE closed=0',[$viewer['id'],$client,microtime(true)]);
+     if($lease->rowCount()===0)fail(409,'Connexion fermée.');
+     run($db,'UPDATE viewers SET presence_version=1 WHERE id=?',[$viewer['id']]);
+    }
+    run($db,'UPDATE viewers SET seen=? WHERE id=?',[microtime(true),$viewer['id']]);
+   }
    if($action==='read'){
     $result=['state'=>json_decode($session['snapshot'],true),'age'=>max(0,microtime(true)-(float)$session['updated']),'role'=>$viewer['role'],'expires'=>(int)$session['expires']];
     if($viewer['role']==='backstage')$result['tops']=sharedTops($db,$sid);
@@ -178,7 +210,7 @@ try {
     if($viewer['role']!=='remote')fail(403,'Commande réservée au mode Télécommande.');
     if($session['remote_pin_hash']===''||(int)$viewer['remote_pin_revision']!==(int)$session['remote_pin_revision'])fail(403,'Saisissez à nouveau le code télécommande.');
     $snapshot=json_decode($session['snapshot'],true);
-    if(((int)$session['bridge']!==0&&!(bool)$session['remote_capable'])||($snapshot['remoteEnabled']??false)!==true)fail(403,(int)$session['bridge']!==0?'Les télécommandes sont désactivées dans Bridge.':'Les télécommandes sont désactivées dans Pilot.');
+    if(!(bool)$session['remote_allowed']||((int)$session['bridge']!==0&&!(bool)$session['remote_capable'])||($snapshot['remoteEnabled']??false)!==true)fail(403,(int)$session['bridge']!==0?'Les télécommandes sont désactivées dans Bridge.':'Les télécommandes sont désactivées dans Pilot.');
     if(microtime(true)-(float)$session['updated']>4)fail(409,'Pilot ne répond plus. Rétablissez la connexion.');
     if(isset($input['remoteInstance'])&&$input['remoteInstance']!==($snapshot['remoteInstance']??''))
      fail(409,'Connexion à Pilot rétablie. Vérifiez la Cue suivante avant de renvoyer la commande.');
@@ -197,7 +229,7 @@ try {
      run($db,'INSERT INTO remote_commands(sid,id,viewer,action,instance,created,cue_id) VALUES(?,?,?,?,?,?,?)',[$sid,$commandId,$viewer['id'],$command,$snapshot['remoteInstance']??'',microtime(true),$cueId]);
     }
     $result=['commandId'=>$commandId,'status'=>$existing['status']??'pending'];
-   }else{
+   }elseif($action!=='leave'){
     if($viewer['role']!=='backstage')fail(403,'Les Tops sont réservés au mode Backstage.');
     if($action==='add_top'||$action==='update_top'){
      $text=trim(textValue($input['text']??'',2000));$time=$input['time']??null;
@@ -232,7 +264,7 @@ try {
     $clean['compact']=($state['compact']??false)===true;
     $clean['remoteCapable']=(bool)$session['remote_capable'];
     $clean['goGuardMs']=$clean['bridge']&&$clean['remoteCapable']?500:($clean['manual']&&!$clean['bridge']?max(0,min(2000,(int)($state['goGuardMs']??0))):0);
-    $clean['remoteEnabled']=$session['remote_pin_hash']!==''&&(!$clean['bridge']||$clean['remoteCapable'])&&($state['remoteEnabled']??false)===true;
+    $clean['remoteEnabled']=(bool)$session['remote_allowed']&&$session['remote_pin_hash']!==''&&(!$clean['bridge']||$clean['remoteCapable'])&&($state['remoteEnabled']??false)===true;
     $clean['remoteInstance']=textValue($state['remoteInstance']??'',100);
     $clean['remoteArmed']=textValue($state['remoteArmed']??'',80);
     if(!$clean['bridge']){
@@ -309,7 +341,8 @@ try {
      $clean['cues'][]=$cleanCue;
     }
     if($usedGroups)$clean['cueGroups']=array_values($usedGroups);
-    run($db,'UPDATE sessions SET snapshot=?,updated=? WHERE id=?',[json_encode($clean,JSON_THROW_ON_ERROR),microtime(true)-max(0,min(10,(float)($state['sampleAge']??0))),$sid]);$result=['ok'=>true,'commands'=>[]];
+    $expires=time()+1209600;
+    run($db,'UPDATE sessions SET snapshot=?,updated=?,expires=? WHERE id=?',[json_encode($clean,JSON_THROW_ON_ERROR),microtime(true)-max(0,min(10,(float)($state['sampleAge']??0))),$expires,$sid]);$result=['ok'=>true,'expires'=>$expires,'commands'=>[]];
     run($db,"UPDATE remote_commands SET status='expired' WHERE sid=? AND status='pending' AND (created < ? OR instance<>?)",[$sid,microtime(true)-3,$clean['remoteInstance']]);
     if($clean['remoteEnabled']){
      $result['commands']=run($db,"SELECT c.id,c.action,c.created,c.cue_id FROM remote_commands c JOIN viewers v ON v.id=c.viewer WHERE c.sid=? AND c.status='pending' AND v.revoked=0 AND v.role='remote' AND v.remote_pin_revision=(SELECT remote_pin_revision FROM sessions WHERE id=c.sid) ORDER BY c.created LIMIT 10",[$sid])->fetchAll(PDO::FETCH_ASSOC);
@@ -321,6 +354,13 @@ try {
     if(!in_array($status,['done','rejected','guarded'],true))fail(400,'Résultat invalide.');
     run($db,"UPDATE remote_commands SET status=? WHERE sid=? AND id=? AND status='claimed'",[$status,$sid,$commandId]);
     $result=['ok'=>true];
+   }elseif($action==='set_remote_enabled'){
+    if(!is_bool($input['enabled']??null))fail(400,'Autorisation invalide.');
+    $state=json_decode($session['snapshot'],true);$state=is_array($state)?$state:[];$state['remoteEnabled']=false;
+    run($db,'UPDATE sessions SET remote_allowed=?,snapshot=? WHERE id=?',[$input['enabled']?1:0,json_encode($state,JSON_UNESCAPED_UNICODE),$sid]);
+    if(!$input['enabled'])run($db,"UPDATE viewers SET role='technician',remote_pin_revision=0 WHERE sid=? AND role='remote'",[$sid]);
+    run($db,"UPDATE remote_commands SET status='rejected' WHERE sid=? AND status IN ('pending','claimed')",[$sid]);
+    $result=['ok'=>true];
    }elseif($action==='set_remote_pin'){
     if((int)$session['bridge']!==0&&!(bool)$session['remote_capable'])fail(403,'La télécommande est indisponible pour cette version de Bridge.');
     $hash=remotePinHash($sid,textValue($input['remotePin']??'',4),$serverSecret);
@@ -331,8 +371,11 @@ try {
      run($db,"UPDATE viewers SET role='technician',remote_pin_revision=0 WHERE sid=? AND role='remote'",[$sid]);
      run($db,"UPDATE remote_commands SET status='rejected' WHERE sid=? AND status IN ('pending','claimed')",[$sid]);
     }
+    $state=json_decode($session['snapshot'],true);$state=is_array($state)?$state:[];$state['remoteEnabled']=false;
+    run($db,'UPDATE sessions SET snapshot=?,remote_allowed=? WHERE id=?',[json_encode($state,JSON_UNESCAPED_UNICODE),($input['remoteEnabled']??false)===true?1:0,$sid]);
+    if(($input['remoteEnabled']??false)!==true)run($db,"UPDATE viewers SET role='technician',remote_pin_revision=0 WHERE sid=? AND role='remote'",[$sid]);
     $result=['ok'=>true,'remotePinRevision'=>$revision];
-   }elseif($action==='members'){$result=['remotePinConfigured'=>$session['remote_pin_hash']!=='','remotePinRevision'=>(int)$session['remote_pin_revision'],'locked'=>(bool)$session['locked'],'expires'=>(int)$session['expires'],'tops'=>sharedTops($db,$sid),'viewers'=>run($db,'SELECT id,name,role,seen,revoked FROM viewers WHERE sid=? ORDER BY seen DESC',[$sid])->fetchAll(PDO::FETCH_ASSOC),'now'=>microtime(true)];}
+   }elseif($action==='members'){$result=['remotePinConfigured'=>$session['remote_pin_hash']!=='','remotePinRevision'=>(int)$session['remote_pin_revision'],'locked'=>(bool)$session['locked'],'expires'=>(int)$session['expires'],'tops'=>sharedTops($db,$sid),'viewers'=>activeMembers($db,$sid),'now'=>microtime(true)];}
    elseif($action==='lock'){run($db,'UPDATE sessions SET locked=? WHERE id=?',[($input['locked']??true)?1:0,$sid]);$result=['ok'=>true];}
    elseif($action==='revoke'){run($db,'UPDATE viewers SET revoked=1,name="" WHERE sid=? AND id=?',[$sid,textValue($input['viewer']??'',48)]);run($db,'UPDATE sessions SET locked=1 WHERE id=?',[$sid]);$result=['ok'=>true,'locked'=>true];}
    elseif($action==='stop'){$savedTops=sharedTops($db,$sid);run($db,'UPDATE sessions SET stopped=1,snapshot="{}" WHERE id=?',[$sid]);run($db,'DELETE FROM viewers WHERE sid=?',[$sid]);run($db,'DELETE FROM tops WHERE sid=?',[$sid]);$result=['ok'=>true,'tops'=>$savedTops];}

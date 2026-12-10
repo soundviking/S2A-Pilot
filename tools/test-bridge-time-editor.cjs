@@ -1,6 +1,6 @@
 const {JSDOM}=require('jsdom');
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const dom=new JSDOM(fs.readFileSync('S2A-Copilot/Show/index.html','utf8'),{url:'https://bridge.test/',runScripts:'outside-only',pretendToBeVisual:true});
+const dom=new JSDOM(require('./load-bridge-html.cjs')(),{url:'https://bridge.test/',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window,$=id=>w.document.getElementById(id),requests=[];
 w.HTMLElement.prototype.scrollIntoView=function(){};w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};w.webkit={messageHandlers:{bridgeShow:{postMessage:msg=>requests.push(msg)}}};
 let source=fs.readFileSync('S2A-Copilot/Show/shell.js','utf8').replace(/\}\)\(\);\s*$/,'window.qa={openShowEditor,openRootEditor,parseCueTime};})();');vm.runInContext(source,dom.getInternalVMContext());

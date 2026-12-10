@@ -1,0 +1,72 @@
+const {JSDOM,VirtualConsole}=require('jsdom');
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const html=fs.readFileSync('PWA/copilot/index.php','utf8').replace(/^<\?php[\s\S]*?\?>/,'');
+const errors=[],log=new VirtualConsole();log.on('jsdomError',e=>errors.push(e.message));
+const dom=new JSDOM(html,{url:'http://localhost/copilot/index.php#s=qa&i=invite',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:log});
+const w=dom.window,$=id=>w.document.getElementById(id);let scrolls=0,centers=0,y=0;
+Object.assign(w,{TextEncoder,TextDecoder,matchMedia:()=>({matches:false}),ResizeObserver:class{observe(){}disconnect(){}},scrollTo(options){scrolls++;y=options.top;}});
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+w.fetch=async()=>new Response('{}');w.HTMLElement.prototype.scrollIntoView=function(){};
+vm.runInContext(fs.readFileSync('PWA/i18n-catalog.js','utf8'),dom.getInternalVMContext());
+let source=fs.readFileSync('PWA/copilot/viewer.js','utf8');
+source=source.replace('function centerCues(backstage=false){','function centerCues(backstage=false){window.countCenter();');
+w.countCenter=()=>centers++;
+source=source.replace(/\}\)\(\);\s*$/,`window.qa={render(state,role='technician'){latest={state,role,age:0,tops:[]};received=performance.now();paint();}};})();`);
+vm.runInContext(source,dom.getInternalVMContext());
+
+Object.defineProperty(w,'scrollY',{get:()=>y,configurable:true});
+Object.defineProperty(w,'innerHeight',{value:600,configurable:true});
+w.HTMLElement.prototype.getBoundingClientRect=function(){
+ if(this.id==='stickyDeck')return {top:0,bottom:100,height:100};
+ if(this.classList.contains('showOverviewRow')){
+  let top=120-y;
+  for(const row of $('rows').querySelectorAll('.showOverviewRow')){
+   const height=row.matches('.isActive,.isNext,.regieExpanded')?150:60;
+   if(row===this)return {top,bottom:top+height,height};
+   top+=height;
+  }
+ }
+ return {top:0,bottom:0,height:0};
+};
+const cues=Array.from({length:12},(_,i)=>({id:'c'+i,number:String(i+1),name:'Cue '+i,time:i*30,description:'Consigne lumière '+i}));
+const state={schema:1,show:true,playing:false,bridge:false,manual:false,active:'c0',next:'c1',duration:360,time:0,cues};
+const row=id=>$('rows').querySelector('[data-id="'+id+'"]'),target=$('regieFocusToggle');
+const pressed=()=>target.getAttribute('aria-pressed');
+const opened=()=>Array.from($('rows').querySelectorAll('.regieExpanded'),r=>r.dataset.id);
+const click=id=>row(id).dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+w.qa.render(state);
+assert.equal(target.hidden,false);assert.equal(pressed(),'true');
+assert.equal(centers,1);assert.deepEqual(opened(),[]);
+w.dispatchEvent(new w.WheelEvent('wheel',{deltaY:90,bubbles:true}));
+assert.equal(pressed(),'false','Vertical wheel pauses follow immediately');
+click('c6');click('c9');
+assert.deepEqual(opened(),['c6','c9'],'Multiple cues remain expanded independently');
+assert.equal(row('c6').getAttribute('aria-expanded'),'true');
+assert.equal(row('c9').querySelector('.overviewDescription').textContent,'Consigne lumière 9');
+click('c6');assert.deepEqual(opened(),['c9'],'Click again closes only that cue');
+row('c7').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+assert.deepEqual(opened(),['c7','c9'],'Keyboard opens a cue without closing another');
+const before=centers;
+y=400;w.dispatchEvent(new w.Event('scroll'));
+w.qa.render({...state,active:'c3',next:'c4',time:90});
+assert.equal(centers,before,'Host GO must not recenter in free reading mode');
+assert.equal(row('c3').classList.contains('active'),true,'Live halo remains accurate');
+assert.deepEqual(opened(),['c7','c9'],'Live rebuild preserves all manual openings');
+w.qa.render({...state,active:'c7',next:'c8',time:210});
+w.qa.render({...state,active:'c10',next:'c11',time:300});
+assert.deepEqual(opened(),['c7','c9'],'Manually opened cues stay open after becoming and ceasing to be active');
+const beforeResume=centers;target.click();
+assert.equal(pressed(),'true');assert.deepEqual(opened(),[]);
+assert.equal(centers,beforeResume+1,'Returning to focus explicitly recenters even without a new GO');
+assert.equal(row('c10').getAttribute('aria-expanded'),'true');
+assert.equal(row('c11').getAttribute('aria-expanded'),'true');
+assert.equal(row('c9').getAttribute('aria-expanded'),'false');
+w.qa.render({...state,active:'c9',next:'c10',time:270});
+assert.equal(centers,beforeResume+2,'Following resumes on future GO');
+click('c5');assert.equal(pressed(),'false','Direct cue consultation also pauses follow');
+w.qa.render(state,'backstage');assert.equal(target.hidden,true);assert.equal($('rows').hidden,true);
+w.qa.render(state,'technician');assert.equal(pressed(),'true');assert.deepEqual(opened(),[],'Leaving Régie resets local browsing');
+w.qa.render({...state,remoteEnabled:true},'remote');assert.equal(target.hidden,true);assert.equal($('rows').querySelector('.regieCueReadable'),null,'Remote control is unchanged');
+w.qa.render(state,'technician');assert.equal(target.hidden,false);assert.equal(pressed(),'true');
+y+=100;w.dispatchEvent(new w.Event('scroll'));assert.equal(pressed(),'false','Scrollbar or accessibility scroll also suspends follow');
+assert.deepEqual(errors,[]);w.close();console.log('PASS Copilot Régie independent multiple cue expansion, live updates, focus restore, and role isolation.');

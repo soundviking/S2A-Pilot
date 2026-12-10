@@ -2,6 +2,8 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),args=new URLSearchParams(location.hash.slice(1)),id=args.get('s'),invite=args.get('i');
 let viewer=null,latest=null,received=0,terminal=false,signature='',timelineSignature='',lastPosition=0,editingTop=null,pollBusy=false,pollTimer=null,connectionLost=false,failures=0;
+function connectionID(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');}
+let clientId=connectionID(),leaving=false,readController=null,joinInfoTimer=null;
 const pinText=key=>window.S2AStrings?.text(key)||key;
 for(const node of document.querySelectorAll('[data-pin-i18n]'))node.textContent=pinText(node.dataset.pinI18n);
 const storageKey='s2a-copilot-view-'+id;
@@ -12,7 +14,7 @@ try{
  const saved=JSON.parse(sessionStorage.getItem(cueFilterKey));
  if(Array.isArray(saved))cueTypeSelection=new Set(saved);
 }catch{}
-const diagnostics={revision:'copilot-backstage-drag1',received:0,failures:0,lastRoundTripMs:0,lastSnapshotAge:0,events:[]};
+const diagnostics={revision:'copilot-regie-focus1',received:0,failures:0,lastRoundTripMs:0,lastSnapshotAge:0,events:[]};
 window.S2ACopilotDiagnostics=()=>JSON.parse(JSON.stringify(diagnostics));
 function diagnostic(kind,details={}){diagnostics.events.push({at:new Date().toISOString(),kind,...details});if(diagnostics.events.length>20)diagnostics.events.shift();}
 
@@ -51,14 +53,14 @@ function connection(mode){
  indicator.title=mode==='connected'?'Synchronisé avec Pilot':mode==='disconnected'?'Connexion interrompue — conduite conservée, suivi local':'Tentative de reconnexion — conduite conservée, suivi local';
 }
 async function api(action,credential,body){
- const controller=new AbortController();
+ const controller=new AbortController();if(action==='read')readController=controller;
  let timedOut=false;
  const timer=setTimeout(()=>{timedOut=true;controller.abort();},12000);
- try{const response=await fetch('api.php?action='+action,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+credential},body:JSON.stringify({id,...body}),signal:controller.signal}).catch(error=>{
+ try{const response=await fetch('api.php?action='+action,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+credential},body:JSON.stringify({id,clientId,...body}),signal:controller.signal}).catch(error=>{
   window.S2APilotDiagnostics?.relay?.(action,null,timedOut?'timeout':'network',error);
   throw error;
  });
- if(response.status>=500)window.S2APilotDiagnostics?.relay?.(action,response.status,undefined,undefined,response.headers.get('X-Pilot-Relay-Cause'));let data;try{data=await response.json();}catch{const e=new Error('Le serveur ne renvoie pas la réponse Copilot attendue.');e.status=response.status;e.relayConfirmed=false;e.securityRule=(response.headers.get('blocked-by-security-rule')||'').slice(0,80);e.requestId=(response.headers.get('cf-ray')||'').slice(0,80);throw e;}if(!response.ok){const e=new Error(data.error||'Connexion interrompue.');e.status=response.status;e.relayConfirmed=typeof data.error==='string';throw e;}window.S2APilotDiagnostics?.relayRecovered?.(action);return data;}finally{clearTimeout(timer);}
+ if(response.status>=500)window.S2APilotDiagnostics?.relay?.(action,response.status,undefined,undefined,response.headers.get('X-Pilot-Relay-Cause'));let data;try{data=await response.json();}catch{const e=new Error('Le serveur ne renvoie pas la réponse Copilot attendue.');e.status=response.status;e.relayConfirmed=false;e.securityRule=(response.headers.get('blocked-by-security-rule')||'').slice(0,80);e.requestId=(response.headers.get('cf-ray')||'').slice(0,80);throw e;}if(!response.ok){const e=new Error(data.error||'Connexion interrompue.');e.status=response.status;e.relayConfirmed=typeof data.error==='string';throw e;}window.S2APilotDiagnostics?.relayRecovered?.(action);return data;}finally{clearTimeout(timer);if(readController===controller)readController=null;}
 }
 function clock(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
 function topClock(t){t=Math.max(0,Math.round(t*10)/10);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')+(t%1?'.'+Math.round(t*10)%10:'');}
@@ -99,7 +101,7 @@ function paintRemote(state,stale){
  $('phoneRemote').hidden=!active;
  $('copilotModeLabel').hidden=!viewer||active;
  if(viewer&&!$('copilotMode').matches(':focus'))$('copilotMode').value=latest?.role||viewer.role||'technician';
- $('copilotMode').querySelector('option[value=remote]').disabled=!!state.bridge&&!state.remoteCapable;
+ const remoteOption=$('copilotMode').querySelector('option[value=remote]');remoteOption.hidden=remoteOption.disabled=!state.remoteEnabled||stale||!!state.bridge&&!state.remoteCapable;
  if(!active)return;
  const result=pendingRemote&&(latest?.commands||[]).find(command=>command.id===pendingRemote.id);
  if(result&&['done','rejected','expired','guarded'].includes(result.status)){
@@ -176,6 +178,96 @@ $('copilotMode').onchange=async event=>{
 function isBackstage(){return (latest?.role||viewer?.role)==='backstage';}
 function pulse(element,urgent,remaining){element.classList.toggle('urgent',urgent);const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;element.style.setProperty('--cue-beat',String(urgent?(reduced?1:.12+.88*(.5+.5*Math.cos(2*Math.PI*remaining))):0));}
 let centerFrame=0,lastActiveTop=null,dragTop=null,dragSaving=false,topsSignature='',lastFollowedCue=null;
+// Local passive Régie navigation: never sends commands or changes the host.
+const regieFocusButton=$('regieFocusToggle'),regieOpenCues=new Set();
+let regieEnabled=false,regieFollowing=true,regieScrollY=window.scrollY,regieTouch=null;
+function paintRegieFocus(){
+ regieFocusButton.hidden=!regieEnabled;
+ regieFocusButton.setAttribute('aria-pressed',String(regieFollowing));
+ regieFocusButton.title=regieFollowing?'Suivi automatique actif — consulter librement':'Consultation libre — revenir à la cue en cours';
+ document.body.classList.toggle('isRegieBrowsing',regieEnabled&&!regieFollowing);
+}
+function syncRegieFocus(available){
+ if(regieEnabled===available)return;
+ regieEnabled=available;regieFollowing=true;regieOpenCues.clear();regieTouch=null;
+ regieScrollY=window.scrollY;lastFollowedCue=null;signature='';
+ if(!available)cancelAnimationFrame(centerFrame);
+ paintRegieFocus();
+}
+function pauseRegieFollow(){
+ if(!regieEnabled||!regieFollowing)return;
+ regieFollowing=false;cancelAnimationFrame(centerFrame);paintRegieFocus();
+}
+function resumeRegieFollow(){
+ if(!regieEnabled)return;
+ regieFollowing=true;regieOpenCues.clear();regieTouch=null;
+ $('remoteCueTypeFilter').open=false;
+ lastFollowedCue=null;signature='';paintRegieFocus();paint();
+}
+regieFocusButton.onclick=()=>{if(regieFollowing)pauseRegieFollow();else resumeRegieFollow();};
+// Handle manual intent before a new host snapshot can pull the view back.
+const regieOtherScroll=event=>!!event.target?.closest?.('#remoteCueTypeFilter,dialog,input,textarea,select,[contenteditable=true]');
+window.addEventListener('wheel',event=>{
+ if(!event.ctrlKey&&Math.abs(event.deltaY)>Math.abs(event.deltaX)&&!regieOtherScroll(event))pauseRegieFollow();
+},{passive:true});
+window.addEventListener('touchstart',event=>{
+ regieTouch=regieEnabled&&event.touches.length===1&&!regieOtherScroll(event)?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
+},{passive:true});
+window.addEventListener('touchmove',event=>{
+ if(!regieTouch||event.touches.length!==1)return;
+ const dx=event.touches[0].clientX-regieTouch.x,dy=event.touches[0].clientY-regieTouch.y;
+ if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx))pauseRegieFollow();
+},{passive:true});
+window.addEventListener('touchend',()=>{regieTouch=null;},{passive:true});
+window.addEventListener('touchcancel',()=>{regieTouch=null;},{passive:true});
+window.addEventListener('keydown',event=>{
+ if(!event.defaultPrevented&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!regieOtherScroll(event)&&!event.target?.closest?.('button,[role=button],summary,a')&&['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))pauseRegieFollow();
+});
+// Includes scrollbar dragging and accessibility scrolling. Internal positioning
+// records its coordinate synchronously, so its scroll event does not disable follow.
+window.addEventListener('scroll',()=>{
+ const y=window.scrollY;
+ if(regieEnabled&&regieFollowing&&Math.abs(y-regieScrollY)>2)pauseRegieFollow();
+ regieScrollY=y;
+},{passive:true});
+window.addEventListener('resize',()=>{regieScrollY=window.scrollY;});
+function regieScrollTo(top){
+ window.scrollTo({top:Math.max(0,top),behavior:'instant'});
+ regieScrollY=window.scrollY;
+}
+function regieReadCue(event){
+ const row=event.target.closest('.regieCueReadable');
+ if(!regieEnabled||!row)return;
+ if(event.type==='keydown'){
+  if(event.repeat||!['Enter',' '].includes(event.key))return;
+  event.preventDefault();
+ }else if(window.getSelection()?.type==='Range')return;
+ pauseRegieFollow();
+ const id=row.dataset.id;
+ if(regieOpenCues.has(id))regieOpenCues.delete(id);else regieOpenCues.add(id);
+ signature='';paint();
+}
+$('rows').addEventListener('click',regieReadCue);
+$('rows').addEventListener('keydown',regieReadCue);
+// Preserve the first visible cue even when live cards change height above it.
+function regieReadingAnchor(rows){
+ if(!regieEnabled||regieFollowing)return null;
+ const top=Math.max(0,$('stickyDeck').getBoundingClientRect().bottom),candidates=[];
+ for(const row of rows.querySelectorAll('.showOverviewRow')){
+  const bounds=row.getBoundingClientRect();
+  if(bounds.bottom>top&&bounds.top<innerHeight)candidates.push({id:row.dataset.id,offset:bounds.top-top});
+ }
+ return {candidates,scrollY:window.scrollY};
+}
+function restoreRegieReadingAnchor(rows,anchor){
+ if(!anchor)return;
+ const byId=new Map(Array.from(rows.querySelectorAll('.showOverviewRow'),row=>[row.dataset.id,row]));
+ const found=anchor.candidates.find(item=>byId.has(item.id));
+ if(!found){if(Math.abs(window.scrollY-anchor.scrollY)>1)regieScrollTo(anchor.scrollY);return;}
+ const top=Math.max(0,$('stickyDeck').getBoundingClientRect().bottom);
+ const delta=byId.get(found.id).getBoundingClientRect().top-top-found.offset;
+ if(Math.abs(delta)>1)regieScrollTo(window.scrollY+delta);
+}
 function highlightedCueId(state){
  // Bridge retains its parent QLab cue while a timed child is active. Highlight one row.
  if(state.bridge&&!state.current){
@@ -190,13 +282,14 @@ function followCueChange(state){
  const id=highlightedCueId(state);
  if(id===lastFollowedCue)return;
  lastFollowedCue=id;
+ if(regieEnabled&&!regieFollowing){cancelAnimationFrame(centerFrame);return;}
  if(id)centerCues();else cancelAnimationFrame(centerFrame);
 }
 function centerCues(backstage=false){
  cancelAnimationFrame(centerFrame);centerFrame=requestAnimationFrame(()=>{
   const list=$(backstage?'topList':'rows');
   const remote=isRemote();
-  if(backstage!==isBackstage()||$('show').hidden||(!backstage&&$('remoteCueTypeFilter').open))return;
+  if(backstage!==isBackstage()||$('show').hidden||(!backstage&&$('remoteCueTypeFilter').open)||(!backstage&&regieEnabled&&!regieFollowing))return;
   const active=list.querySelector('.active');
   if(!active)return;
   const deck=$('stickyDeck'),viewport=window.visualViewport;
@@ -213,6 +306,7 @@ function centerCues(backstage=false){
   const delta=a.top-top;
   if(Math.abs(delta)<1)return;
   if(remote)list.scrollTop+=delta;
+  else if(regieEnabled)regieScrollTo(scrollY+delta);
   else window.scrollTo({top:Math.max(0,scrollY+delta),behavior:'instant'});
  });
 }
@@ -365,17 +459,20 @@ function renderRemoteGroup(group,folded,forced){
  return body;
 }
 function renderRows(state,display,next,automatic,groupFor){
- const key=JSON.stringify([state.manual,state.active,state.next,next,automatic,state.waiting,state.cueGroups,display.cues,remoteCueTypeSignature,display.filtered?Array.from(cueTypeSelection):null,state.images,state.bridge,state.current,state.bridge&&!state.current?(state.preview||state.selected):null,isRemote(),isRemote()?state.remoteArmed:null]);if(key===signature)return;signature=key;
- const rows=$('rows'),activeId=highlightedCueId(state),previousScroll=rows.scrollTop;rows.replaceChildren();
+ const key=JSON.stringify([state.manual,state.active,state.next,next,automatic,state.waiting,state.cueGroups,display.cues,remoteCueTypeSignature,display.filtered?Array.from(cueTypeSelection):null,state.images,state.bridge,state.current,state.bridge&&!state.current?(state.preview||state.selected):null,isRemote(),isRemote()?state.remoteArmed:null,regieEnabled,regieEnabled?Array.from(regieOpenCues):null]);if(key===signature)return;signature=key;
+ const rows=$('rows'),activeId=highlightedCueId(state),previousScroll=rows.scrollTop,readingAnchor=regieReadingAnchor(rows);
+ const focusedCue=regieEnabled?document.activeElement?.closest?.('.regieCueReadable')?.dataset.id:null;
+ rows.replaceChildren();
  let children=null,previousGroup=null,container=rows;
- const activeGroup=groupFor(state.active),nextGroup=groupFor(next),preparedGroup=isRemote()?groupFor(state.remoteArmed):null;
+ const activeGroup=groupFor(regieEnabled?activeId:state.active),nextGroup=groupFor(next),preparedGroup=isRemote()?groupFor(state.remoteArmed):null;
+ const readingGroups=new Set(regieEnabled?Array.from(regieOpenCues,id=>groupFor(id)).filter(Boolean):[]);
  if(display.filtered&&!display.cues.length){
   const empty=document.createElement('p');empty.className='remoteCueTypeEmpty';empty.textContent='Aucune Cue pour ces types.';$('rows').append(empty);
  }
  for(const cue of display.cues){
   const group=groupFor(cue.id);
   if(group!==previousGroup){
-   const forced=!!group&&(group===activeGroup||group===nextGroup||group===preparedGroup);
+   const forced=!!group&&(group===activeGroup||group===nextGroup||group===preparedGroup||readingGroups.has(group));
    const folded=!!group&&!forced&&(remoteGroupFolds.get(group.id)??group.folded);
    container=group?renderRemoteGroup(group,folded,forced):rows;
    previousGroup=group;children=null;
@@ -393,6 +490,12 @@ function renderRows(state,display,next,automatic,groupFor){
   row.classList.toggle('cueTypeContext',display.filtered&&!display.matches.has(cue.id));
   row.classList.toggle('isActive',row.classList.contains('active'));
   row.classList.toggle('isNext',row.classList.contains('next'));
+  if(regieEnabled){
+   const pinned=regieOpenCues.has(cue.id),expanded=pinned||row.classList.contains('isActive')||row.classList.contains('isNext');
+   row.classList.add('regieCueReadable');row.classList.toggle('regieExpanded',pinned);
+   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-expanded',String(expanded));
+   row.setAttribute('aria-label','Consignes : '+[cue.number,cue.name].filter(Boolean).join(' · '));
+  }
   const label=document.createElement('span');label.className='overviewNumber';label.textContent=cue.number;
   if(state.bridge&&cue.running){const play=document.createElement('span');play.className='bridgePlay';play.textContent='▶ ';play.setAttribute('aria-label','En lecture');label.prepend(play);}
   const visual=document.createElement('div');visual.className='overviewVisual';
@@ -400,7 +503,7 @@ function renderRows(state,display,next,automatic,groupFor){
   if(imageSource){const image=document.createElement('img');image.src=imageSource;image.alt='';visual.append(image);}
   else {visual.classList.add('showOverviewPlaceholder');const logo=document.createElement('img');logo.className='pilotCuePlaceholder';logo.src='../icons/s2a-pilot-512.png';logo.alt='';visual.append(logo);}
   const time=document.createElement('span');time.className='overviewTime';
-  time.textContent=cue.child?'+'+clock(cue.time):state.manual?'GO':state.bridge?'':clock(cue.time);
+  time.textContent=cue.child?(state.manual?'+':'')+clock(cue.time):state.manual?'GO':state.bridge?'':clock(cue.time);
   const details=document.createElement('div');details.className='overviewContent';
   const h=document.createElement('h2');h.className='overviewName';h.textContent=cue.name;
   const badges=remoteCueIds(cue,display.types).map(id=>remoteCueTypeBadge(display.types.get(id)));
@@ -428,6 +531,9 @@ function renderRows(state,display,next,automatic,groupFor){
  }
  updateStickyDeckHeight();
  rows.scrollTop=previousScroll;
+ restoreRegieReadingAnchor(rows,readingAnchor);
+ if(focusedCue)Array.from(rows.querySelectorAll('.regieCueReadable')).find(row=>row.dataset.id===focusedCue)?.focus({preventScroll:true});
+ if(regieEnabled)regieScrollY=window.scrollY;
 }
 function updateRemoteCueProgress(state,source,position){
  if(state.bridge)return;
@@ -564,6 +670,7 @@ function paint(){
  if(!latest)return;
  const age=(latest.age||0)+(performance.now()-received)/1000,stale=connectionLost||age>8,source=latest.state||{},usable=source.show===true||isRemote(),backstage=isBackstage();
  paintRemote(source,stale);
+ syncRegieFocus(usable&&!backstage&&!isRemote()&&(latest.role||viewer?.role)==='technician');
  const compact=compactPreference??(source.compact===true);
  compactToggle.hidden=!usable||backstage;
  const layoutChanged=document.body.classList.toggle('isCompactCopilot',compact)!==(compactToggle.getAttribute('aria-pressed')==='true');
@@ -650,10 +757,10 @@ function paint(){
  if(backstage)layoutTopMarkers(tops,activeTopForLayout,nextTopForLayout,duration);
 }
 async function poll(){
- if(terminal||!viewer||pollBusy)return;pollBusy=true;if(connectionLost)connection(navigator.onLine===false?'disconnected':'reconnecting');let failed=false;
+ if(terminal||leaving||!viewer||pollBusy)return;pollBusy=true;if(connectionLost)connection(navigator.onLine===false?'disconnected':'reconnecting');let failed=false;
  try{const started=performance.now(),data=await api('read',viewer.token,{});rememberViewer(data.expires);diagnostics.received++;diagnostics.lastRoundTripMs=Math.round(performance.now()-started);diagnostics.lastSnapshotAge=Math.max(0,Number(data.age)||0);if(connectionLost)diagnostic('reconnected',{roundTripMs:diagnostics.lastRoundTripMs});data.age=diagnostics.lastSnapshotAge+(performance.now()-started)/2000;latest=data;received=performance.now();connectionLost=false;failures=0;paint();}
- catch(e){failed=true;diagnostics.failures++;diagnostic(e.name==='AbortError'?'timeout':e.status?'http_error':'network_error',{status:e.status||0,securityRule:e.securityRule||'',requestId:e.requestId||''});if(e.relayConfirmed&&(e.status===403||e.status===410)){forgetViewer();terminal=true;latest=null;connectionLost=false;connection('disconnected');$('status').hidden=false;$('show').hidden=true;$('title').hidden=true;$('remoteTransport').hidden=true;$('remoteNextCue').hidden=true;$('remoteActiveGroup').hidden=true;$('backstageCountdown').hidden=true;$('backstageTools').hidden=true;$('topDialog').close();if(isRemote()){paintRemote({},true);remoteFeedback(e.message,true);}status(e.message,true);}else{connectionLost=true;failures++;connection('disconnected');if(latest)paint();else status('Connexion interrompue — reconnexion automatique…',true);}}
- finally{pollBusy=false;if(!terminal)pollTimer=setTimeout(poll,failed?Math.min(4000,750*2**Math.min(3,failures-1)):document.hidden?1000:isRemote()?250:500);}
+ catch(e){failed=true;diagnostics.failures++;diagnostic(e.name==='AbortError'?'timeout':e.status?'http_error':'network_error',{status:e.status||0,securityRule:e.securityRule||'',requestId:e.requestId||''});if(e.relayConfirmed&&(e.status===403||e.status===410)){forgetViewer();terminal=true;syncRegieFocus(false);latest=null;connectionLost=false;connection('disconnected');$('status').hidden=false;$('show').hidden=true;$('title').hidden=true;$('remoteTransport').hidden=true;$('remoteNextCue').hidden=true;$('remoteActiveGroup').hidden=true;$('backstageCountdown').hidden=true;$('backstageTools').hidden=true;$('topDialog').close();if(isRemote()){paintRemote({},true);remoteFeedback(e.message,true);}status(e.message,true);}else{connectionLost=true;failures++;connection('disconnected');if(latest)paint();else status('Connexion interrompue — reconnexion automatique…',true);}}
+ finally{pollBusy=false;if(!terminal&&!leaving)pollTimer=setTimeout(poll,failed?Math.min(4000,750*2**Math.min(3,failures-1)):document.hidden?1000:isRemote()?250:500);}
 }
 function refresh(){clearTimeout(pollTimer);poll();}
 window.addEventListener('online',refresh);
@@ -706,18 +813,41 @@ $('deleteTop').onclick=async()=>{
  if(!editingTop||!confirm('Supprimer ce Top pour tous les écrans Backstage ?'))return;$('deleteTop').disabled=true;
  try{await api('delete_top',viewer.token,{top:editingTop.id,revision:Number(editingTop.revision)});$('topDialog').close();refresh();}catch(e){$('topError').textContent=e.message;refresh();}finally{$('deleteTop').disabled=false;}
 };
+function setJoinRoles(roles){
+ const selected=$('join').querySelector('input[name=role]:checked');
+ for(const input of $('join').querySelectorAll('input[name=role]')){
+  const available=roles.includes(input.value);input.disabled=!available;input.closest('label').hidden=!available;
+ }
+ if(!selected||selected.disabled){const first=$('join').querySelector('input[name=role]:not(:disabled)');if(first)first.checked=true;}
+ updateJoinPin();
+}
+async function refreshJoinInfo(){
+ clearTimeout(joinInfoTimer);if(viewer||terminal||leaving||!invitation||!globalThis.document)return;
+ try{const info=await api('session_info',invitation,{});if(!viewer&&!terminal&&!leaving&&globalThis.document)setJoinRoles(info.roles||['technician','backstage']);}
+ catch{if(!viewer&&!terminal&&!leaving&&globalThis.document)setJoinRoles(['technician','backstage']);}
+ finally{if(!viewer&&!terminal&&!leaving&&globalThis.document)joinInfoTimer=setTimeout(refreshJoinInfo,1000);}
+}
+function leavePage(){
+ if(leaving)return;leaving=true;clearTimeout(pollTimer);clearTimeout(joinInfoTimer);readController?.abort();
+ if(!viewer||terminal)return;
+ const body=JSON.stringify({id,clientId,token:viewer.token});
+ try{if(navigator.sendBeacon?.('api.php?action=leave',new Blob([body],{type:'application/json'})))return;}catch{}
+ try{fetch('api.php?action=leave',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});}catch{}
+}
+window.addEventListener('pagehide',leavePage);
+window.addEventListener('pageshow',()=>{if(leaving){leaving=false;clientId=connectionID();if(viewer)refresh();else refreshJoinInfo();}});
 function updateJoinPin(){
  const remote=$('join').querySelector('input[name=role]:checked').value==='remote';
  $('joinPinField').hidden=!remote;$('joinRemotePin').required=remote;
  if(!remote)$('joinRemotePin').value='';
 }
-$('join').addEventListener('change',updateJoinPin);updateJoinPin();
+$('join').addEventListener('change',updateJoinPin);setJoinRoles(['technician','backstage']);
 $('join').addEventListener('submit',async event=>{
  event.preventDefault();const button=$('join').querySelector('button');button.disabled=true;
- try{viewer=await api('join',invitation,{name:$('name').value.trim(),role:$('join').querySelector('input[name="role"]:checked').value,remotePin:$('joinRemotePin').value});try{sessionStorage.setItem(storageKey,JSON.stringify(viewer));}catch{}rememberViewer(viewer.expires);$('joinRemotePin').value='';$('join').hidden=true;document.body.classList.remove('isJoining');connection('connecting');poll();}catch(error){status(error.message,true);}finally{button.disabled=false;}
+ try{viewer=await api('join',invitation,{name:$('name').value.trim(),role:$('join').querySelector('input[name="role"]:checked').value,remotePin:$('joinRemotePin').value});try{sessionStorage.setItem(storageKey,JSON.stringify(viewer));}catch{}rememberViewer(viewer.expires);$('joinRemotePin').value='';clearTimeout(joinInfoTimer);$('join').hidden=true;document.body.classList.remove('isJoining');connection('connecting');poll();}catch(error){status(error.message,true);}finally{button.disabled=false;}
 });
 const deck=document.createElement('div');deck.id='stickyDeck';const main=document.querySelector('main');main.prepend(deck);deck.append(document.querySelector('header'),$('title'),$('copilotModeLabel'),$('phoneRemote'),$('remoteActiveGroup'),$('remoteTransport'),$('remoteNextCue'),$('remoteListTools'),$('backstageTools'));$('title').hidden=true;$('remoteTransport').hidden=true;
 $('connectionIndicator').onclick=async()=>{const report=JSON.stringify(window.S2ACopilotDiagnostics(),null,2);try{await navigator.clipboard.writeText(report);$('connectionIndicator').title='Diagnostic copié';}catch{alert('Diagnostic : '+diagnostics.received+' réponses, '+diagnostics.failures+' erreurs. Dernier délai : '+diagnostics.lastRoundTripMs+' ms. Dernier âge Pilot : '+diagnostics.lastSnapshotAge.toFixed(1)+' s.');}};
-if(!id||(!invitation&&!viewer))status('Lien incomplet. Scannez le QR code affiché dans Pilot.',true);else if(viewer){connection('connecting');poll();}else{connection('joining');document.body.classList.add('isJoining');$('join').hidden=false;status('Indiquez votre nom et votre rôle.');}
-setInterval(paint,50);document.addEventListener('visibilitychange',()=>{if(!document.hidden){paint();refresh();}});
+if(!id||(!invitation&&!viewer))status('Lien incomplet. Scannez le QR code affiché dans Pilot.',true);else if(viewer){connection('connecting');poll();}else{connection('joining');document.body.classList.add('isJoining');$('join').hidden=false;status('Indiquez votre nom et votre rôle.');refreshJoinInfo();}
+setInterval(paint,50);document.addEventListener('visibilitychange',()=>{if(!document.hidden){paint();if(viewer)refresh();else refreshJoinInfo();}});
 })();

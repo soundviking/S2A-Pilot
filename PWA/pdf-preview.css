@@ -1,0 +1,13 @@
+.pdfPreviewDialog{width:min(1000px,94vw);height:90dvh;max-width:94vw;max-height:94dvh;padding:14px;border:1px solid #45536a;border-radius:14px;background:#111722;color:#fff}.pdfPreviewDialog::backdrop{background:#000a}.pdfPreviewLayout{height:100%;display:flex;flex-direction:column;gap:12px}.pdfPreviewToolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.pdfPreviewToolbar strong{flex:1;min-width:150px}.pdfPreviewToolbar a{display:inline-flex;align-items:center;padding:10px 12px;border-radius:8px;background:#246fd1;color:white;text-decoration:none}
+.pdfPreviewPages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:flex-start;gap:16px;background:#252f40;border-radius:8px;padding:12px;box-sizing:border-box;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.pdfPreviewPage{flex-shrink:0;margin:0 auto;background:white;border-radius:4px;box-shadow:0 3px 12px #0006;overflow:hidden}.pdfPreviewPage svg{display:block;width:100%;height:auto}.pdfPreviewZoom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pdfPreviewZoom button{min-height:40px}.pdfPreviewZoom span{min-width:48px;text-align:center;font-size:.85rem}.pdfPreviewToolbar strong{overflow-wrap:anywhere}@media(max-width:480px){.pdfPreviewDialog{padding:9px}.pdfPreviewToolbar{gap:7px}.pdfPreviewToolbar strong{flex-basis:100%}.pdfPreviewPages{padding:8px}.pdfPreviewZoom{gap:6px}.pdfPreviewZoom button{padding:8px 10px}}
+/* Explicit control styles prevent host defaults from changing this shared popup. */
+#pdfPreviewDialog{box-sizing:border-box;font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:90vh;height:90dvh;max-height:94vh;max-height:94dvh}
+#pdfPreviewDialog *{box-sizing:border-box}
+#pdfPreviewDialog [hidden]{display:none!important}
+#pdfPreviewDialog button{font:inherit;line-height:1.5;min-width:0;width:auto;border:1px solid #3b4352;border-radius:10px;background:#232936;color:#f4f6f8;padding:10px 14px;cursor:pointer;box-shadow:none;margin:0}
+#pdfPreviewDialog button:disabled{opacity:.45;cursor:not-allowed}
+#pdfPreviewDialog .pdfPreviewZoom button{min-height:40px}
+#pdfPreviewDialog .pdfPreviewToolbar strong{font-weight:700;letter-spacing:normal}
+#pdfPreviewDialog .pdfPreviewToolbar a{font:inherit;color:white;text-decoration:none}
+#pdfPreviewDialog .pdfPreviewPage{padding:0;border:0;flex-shrink:0}
+@media(max-width:480px){#pdfPreviewDialog .pdfPreviewZoom button{padding:8px 10px}}

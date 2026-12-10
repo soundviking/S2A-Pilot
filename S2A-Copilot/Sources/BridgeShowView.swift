@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import WebKit
 import ImageIO
+import UniformTypeIdentifiers
 
 struct VisualMonitorView: View {
     @ObservedObject var model: AppModel
@@ -89,16 +90,36 @@ struct BridgeShowWebView: NSViewRepresentable {
         private var contentKey = ""
         private var zoomPanel:BridgeZoomPanel?
         private weak var model: AppModel?
+        private var pdfError = ""
+        private var pdfDownloadRequestID = ""
 
-        private struct Share: Decodable {
+        private func activeShareMessage(_ share: Share) -> String {
+            guard let expires = share.expires else { return "Partage actif" }
+            let formatter = DateFormatter()
+            formatter.dateStyle = .short
+            formatter.timeStyle = .none
+            return "Partage actif · lien valable jusqu’au " + formatter.string(from: Date(timeIntervalSince1970: expires)) + "."
+        }
+
+        private struct Share: Codable {
             let id: String
             let host: String
             let invite: String
             let backstage: Bool?
             let bridgeRemoteProtocol: Int?
             let remotePinRevision: Int?
+            var expires: Double?
         }
         private static let relay = URL(string:"https://pilot.s2a-production.com/copilot/")!
+        private struct RememberedShare: Codable {
+            let workspace: String
+            let share: Share
+            let pin: String
+            let pinRevision: Int
+        }
+        private var attemptedResume = Set<String>()
+        private var rememberedExpiry: Double = 0
+        private var rememberShareAllowed = true
         private var share: Share?
         private var shareTask: Task<Void,Never>?
         private var openingShare = false
@@ -141,11 +162,11 @@ struct BridgeShowWebView: NSViewRepresentable {
                 }
                 do {
                     let data = try await Self.relayRequest("set_remote_pin",token:current.host,
-                        body:["id":current.id,"remotePin":pin])
+                        body:["id":current.id,"remotePin":pin,"remoteEnabled":enabled])
                     let result = try JSONSerialization.jsonObject(with:data) as? [String:Any]
                     guard share?.id == current.id,model?.workspace?.id == sharedWorkspace,
                           let revision = result?["remotePinRevision"] as? Int, revision > 0 else { return }
-                    remotePin = pin; remotePinRevision = revision; remoteEnabled = enabled
+                    remotePin = pin; remotePinRevision = revision; remoteEnabled = enabled;rememberShare()
                     shareUI(L("Code télécommande enregistré."),link:shareLink(current))
                 } catch { shareUI(error.localizedDescription,link:shareLink(current)) }
             }
@@ -201,8 +222,64 @@ struct BridgeShowWebView: NSViewRepresentable {
         private func shareLink(_ share:Share) -> String {
             Self.relay.appendingPathComponent("index.php").absoluteString+"#s="+share.id+"&i="+share.invite+"&bridge=1"
         }
+        private func rememberShare() {
+            guard rememberShareAllowed,let share,!sharedWorkspace.isEmpty else { return }
+            let record = RememberedShare(workspace:sharedWorkspace,share:share,pin:remotePin,pinRevision:remotePinRevision)
+            if let data = try? JSONEncoder().encode(record) { try? BridgeShareMemory.save(data,workspace:sharedWorkspace); rememberedExpiry = share.expires ?? 0 }
+        }
+        private func beginShareLoop() {
+            shareTask?.cancel()
+            shareTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    guard let self,!self.closed,self.share != nil else { return }
+                    await self.publishShare()
+                    try? await Task.sleep(nanoseconds:450_000_000)
+                }
+            }
+        }
+        private func suspendShare() {
+            rememberShare()
+            remoteEnabled = false; remoteInstance = UUID().uuidString
+            shareTask?.cancel(); shareTask = nil
+            attemptedResume.remove(sharedWorkspace)
+            share = nil; sharedWorkspace = ""; topsFile = nil
+        }
+        private func resumeShareIfNeeded() {
+            guard share == nil,!openingShare,!closed,let workspace = model?.workspace,
+                  let folder = workspace.projectFolder,model?.synchronizationLost == false,
+                  !attemptedResume.contains(workspace.id) else { return }
+            attemptedResume.insert(workspace.id)
+            guard let data = BridgeShareMemory.load(workspace.id) else { return }
+            guard let saved = try? JSONDecoder().decode(RememberedShare.self,from:data),saved.workspace == workspace.id else {
+                BridgeShareMemory.remove(workspace.id);return
+            }
+            // The relay confirms expiry; a network failure never changes the saved URL.
+            openingShare = true
+            rememberShareAllowed = true
+            share = saved.share; sharedWorkspace = workspace.id
+            remotePin = saved.pin; remotePinRevision = saved.pinRevision
+            remoteEnabled = false; remoteInstance = UUID().uuidString; remoteGate = BridgeRemoteGate()
+            let key = Data(workspace.id.utf8).base64EncodedString().replacingOccurrences(of:"/",with:"_")
+            topsFile = folder.appendingPathComponent("S2A Pilot",isDirectory:true).appendingPathComponent("backstage-"+key+".json")
+            lastTopSync = .distantPast
+            shareUI(L("Reconnexion Copilot…"),link:shareLink(saved.share))
+            Task { @MainActor [self] in
+                defer { openingShare = false }
+                do {
+                    _ = try await Self.relayRequest("set_remote_enabled",token:saved.share.host,body:["id":saved.share.id,"enabled":false])
+                    guard !closed,share?.id == saved.share.id,model?.workspace?.id == workspace.id else { return }
+                    beginShareLoop()
+                } catch {
+                    guard !closed,share?.id == saved.share.id,model?.workspace?.id == workspace.id else { return }
+                    let failure = error as NSError
+                    if failure.domain == "Copilot",[403,410].contains(failure.code) {
+                        BridgeShareMemory.remove(workspace.id);share = nil;openingShare = false;startShare()
+                    } else { shareUI(L("Reconnexion Copilot…"),link:shareLink(saved.share));beginShareLoop() }
+                }
+            }
+        }
         private func startShare() {
-            if let share { shareUI(stoppingShare ? "Arrêt du partage…" : "Partage actif · Régie, Backstage et Télécommande",link:shareLink(share)); return }
+            if let share { shareUI(stoppingShare ? "Arrêt du partage…" : activeShareMessage(share),link:shareLink(share)); return }
             guard !openingShare,!closed,let workspace = model?.workspace,let folder = workspace.projectFolder,remoteState != nil else {
                 if !openingShare { shareUI("Connectez Bridge à un workspace QLab.") }
                 return
@@ -231,20 +308,16 @@ struct BridgeShowWebView: NSViewRepresentable {
                         return
                     }
                     remotePin = pin; remotePinRevision = created.remotePinRevision ?? 0
-                    remoteEnabled = true; remoteInstance = UUID().uuidString; remoteGate = BridgeRemoteGate()
+                    remoteEnabled = false; remoteInstance = UUID().uuidString; remoteGate = BridgeRemoteGate()
+                    rememberShareAllowed = true
                     share = created
                     sharedWorkspace = workspace.id
                     topsFile = file
                     lastTopSync = .distantPast
                     shareLocked = false
                     webView?.evaluateJavaScript("window.S2ABridge.shareMembers({viewers:[],locked:false,now:0})",completionHandler:nil)
-                    shareUI("Partage actif · Régie, Backstage et Télécommande",link:shareLink(created))
-                    shareTask = Task { @MainActor [weak self] in
-                        while !Task.isCancelled {
-                            await self?.publishShare()
-                            try? await Task.sleep(nanoseconds:450_000_000)
-                        }
-                    }
+                    shareUI(activeShareMessage(created),link:shareLink(created))
+                    rememberShare();beginShareLoop()
                 } catch { shareUI(error.localizedDescription) }
             }
         }
@@ -260,21 +333,27 @@ struct BridgeShowWebView: NSViewRepresentable {
             do {
                 let sent = ProcessInfo.processInfo.systemUptime
                 let response = try await Self.relayRequest("publish",token:share.host,body:["id":share.id,"state":state])
+                if self.share?.id == share.id,let result = try? JSONSerialization.jsonObject(with:response) as? [String:Any],let expires = result["expires"] as? Double {
+                    self.share?.expires = expires
+                    if expires-rememberedExpiry >= 60 { rememberShare() }
+                }
                 try await applyRemoteCommands(response,current:share,instance:instance,workspace:workspace,playhead:playhead,sent:sent)
                 guard self.share?.id == share.id else { return }
-                if Date().timeIntervalSince(lastTopSync) >= 3 {
+                if Date().timeIntervalSince(lastTopSync) >= 1 {
                     let members = try await Self.relayRequest("members",token:share.host,body:["id":share.id])
                     guard self.share?.id == share.id,!stoppingShare else { return }
                     try saveTops(members,to:topsFile)
                     showMembers(members)
                     lastTopSync = Date()
                 }
-                shareUI("Partage actif · Régie, Backstage et Télécommande",link:shareLink(share))
+                shareUI(activeShareMessage(share),link:shareLink(share))
             } catch {
                 remoteInstance = UUID().uuidString
                 guard !Task.isCancelled,self.share?.id == share.id else { return }
-                if (error as NSError).domain == "Copilot", (error as NSError).code == 410 {
-                    stopShare()
+                if (error as NSError).domain == "Copilot", [403,410].contains((error as NSError).code) {
+                    BridgeShareMemory.remove(sharedWorkspace)
+                    self.share = nil;shareTask?.cancel();shareTask = nil
+                    startShare()
                 } else {
                     shareUI("Reconnexion · "+error.localizedDescription,link:shareLink(share))
                 }
@@ -286,12 +365,14 @@ struct BridgeShowWebView: NSViewRepresentable {
             shareTask = nil
             guard !stoppingShare,let share else { return }
             stoppingShare = true
+            rememberShareAllowed = false;BridgeShareMemory.remove(sharedWorkspace)
             shareUI("Arrêt du partage…",link:shareLink(share))
             let file = topsFile
             Task { @MainActor [self] in
                 defer { stoppingShare = false }
                 do {
                     let response = try await Self.relayRequest("stop",token:share.host,body:["id":share.id])
+                    BridgeShareMemory.remove(sharedWorkspace)
                     self.share = nil
                     do {
                         try saveTops(response,to:file)
@@ -302,6 +383,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 } catch {
                     let failure = error as NSError
                     if failure.domain == "Copilot",failure.code == 410 {
+                        BridgeShareMemory.remove(sharedWorkspace)
                         self.share = nil
                         shareUI("Partage terminé")
                     } else {
@@ -310,7 +392,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 }
             }
         }
-        func endShare() { closed = true; stopShare() }
+        func endShare() { rememberShare();closed = true;remoteEnabled = false;remoteInstance = UUID().uuidString;shareTask?.cancel();shareTask = nil }
 
         private func showMembers(_ data:Data) {
             guard let members = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { return }
@@ -340,7 +422,7 @@ struct BridgeShowWebView: NSViewRepresentable {
         private func saveTops(_ response:Data,to file:URL?) throws {
             guard let file,let result = try JSONSerialization.jsonObject(with:response) as? [String:Any],
                   let tops = result["tops"] as? [[String:Any]] else { return }
-            let data = try JSONSerialization.data(withJSONObject:tops,options:[.sortedKeys])
+            let data = try JSONSerialization.data(withJSONObject:tops,options:[.sortedKeys,.fragmentsAllowed])
             if (try? Data(contentsOf:file)) == data { return }
             try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
             try data.write(to:file,options:.atomic)
@@ -363,7 +445,7 @@ struct BridgeShowWebView: NSViewRepresentable {
 
         private func updateRemoteState(state:[String:Any],content:[String:Any],cues:[[String:Any]],mapped:[String:URL],hasImport:Bool,title:String) {
             let workspace = state["workspaceID"] as? String ?? ""
-            if share != nil && workspace != sharedWorkspace { stopShare() }
+            if share != nil && workspace != sharedWorkspace { suspendShare() }
             let roots = state["roots"] as? [[String:Any]] ?? []
             let current = state["currentID"] as? String ?? ""
             let elapsed = state["elapsed"] as? Double ?? 0
@@ -380,7 +462,7 @@ struct BridgeShowWebView: NSViewRepresentable {
                 guard let id = root["id"] as? String else { continue }
                 display.append(["id":id,"name":root["name"] ?? "","number":root["number"] ?? "",
                                 "description":root["notes"] ?? "","duration":root["duration"] ?? 0,"running":root["running"] as? Bool == true && root["paused"] as? Bool != true && state["lost"] as? Bool != true])
-                guard hasImport,id == displayedID else { continue }
+                guard hasImport,id == displayedID, content["id"] as? String == id else { continue }
                 for cue in cues.prefix(max(0,300-roots.count)) {
                     guard let cueID = cue["id"] as? String,let time = cue["time"] as? Double else { continue }
                     let childID = id+":"+cueID
@@ -407,17 +489,18 @@ struct BridgeShowWebView: NSViewRepresentable {
             remoteState = ["schema":1,"show":!workspace.isEmpty,"playing":running,"title":title,
                            "selected":selected,"queued":queued,"current":current,"preview":preview,"sourceLost":state["lost"] ?? false,"time":elapsed,"duration":content["duration"] ?? 0,
                            "active":active,"next":next,"cues":display,"images":images,"cueTypes":content["cueTypes"] ?? []]
+            resumeShareIfNeeded()
         }
 
         private func json(_ value:Any) -> String {
-            guard let bytes = try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys]),let string = String(data:bytes,encoding:.utf8) else { return "{}" }
+            guard let bytes = try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.fragmentsAllowed]),let string = String(data:bytes,encoding:.utf8) else { return "{}" }
             return string
         }
         func update(model:AppModel,language:String) {
             self.model = model
             let snapshot = model.runtimeSnapshot
             let current = snapshot?.current(previousID:model.currentRuntimeID)
-            let displayed = snapshot?.displayCue(currentID:model.currentRuntimeID)
+            let displayed = snapshot?.roots.first(where: { $0.id == model.rehearsalBridgeID }) ?? snapshot?.displayCue(currentID:model.currentRuntimeID)
             let imported = model.savedShows.first(where: { $0.groupID == displayed?.id })
             var mapped:[String:URL] = [:]
             var cues:[[String:Any]] = imported?.cues.sorted(by:{$0.time<$1.time}).map { cue in
@@ -438,12 +521,41 @@ struct BridgeShowWebView: NSViewRepresentable {
             let custom = (imported?.customCueTypes ?? []).filter { $0.id.hasPrefix("custom-") }
             let cueTypes = (builtins+custom).map { ["id":$0.id,"name":$0.name,"color":$0.color] }
             if !model.synchronizationLost { images.urls = mapped }
-            let content:[String:Any] = ["id":imported?.groupID ?? displayed?.id ?? "", "title":imported.flatMap { show in snapshot?.roots.first(where: { $0.id == show.groupID })?.name } ?? imported?.title ?? displayed?.name ?? model.workspace?.name ?? "S2A Pilot Bridge", "duration":imported?.showDuration ?? displayed?.duration ?? 0,"cueTypes":imported == nil ? [] : cueTypes,"generic":imported == nil,"manual":imported?.conductType == "manual","showLayout":"iceman","cues":cues]
+            let content:[String:Any] = ["id":imported?.groupID ?? displayed?.id ?? "", "title":imported.flatMap { show in snapshot?.roots.first(where: { $0.id == show.groupID })?.name } ?? imported?.title ?? displayed?.name ?? model.workspace?.name ?? "S2A Pilot Bridge", "duration":imported?.showDuration ?? displayed?.duration ?? 0,"cueTypes":imported == nil ? [] : cueTypes,"generic":imported == nil,"pdfAvailable":imported != nil,"manual":imported?.conductType == "manual","showLayout":"iceman","cues":cues]
             let labels:[String:String] = ["showFinishEstimate":L("fin probable du spectacle : {time}"),"showFinishUnknown":L("fin probable du spectacle indéterminée"),"filterCues":L("Filtrer les Cues"),"allCues":L("Tout afficher"),"noCues":L("Aucune Cue pour ce filtre."),"cueTime":L("Temps du repère"),"cueTimeHelp":L("Recale le repère dans Bridge et Copilot. Les médias QLab conservent leur programmation."),"invalidTime":L("Temps invalide : utilisez un repère entre le début et la fin du numéro."),"finishEstimate":L("Fin estimée : {time}"),"finishUnknown":L("Fin indéterminée"),"allowRemote":L("Autoriser les télécommandes"),"remoteCode":L("Code télécommande"),"apply":L("Appliquer"),"flow":L("Déroulé du spectacle"),"filter":L("Type de Cue"),"allTypes":L("Tous les types"),"noTypes":L("Aucun type sélectionné"),"audio":L("Audio"),"video":L("Vidéo"),"pilot":"S2A Pilot","network":"Network","other":L("Autres"),"noMatch":L("Aucune Cue pour ce filtre."),"selectionHidden":L("La Cue sélectionnée est masquée par le filtre."),"showAll":L("Tout afficher"),"wait":L("En attente d’un numéro S2A Pilot"),"close":L("Fermer"),"zoomBack":L("Cliquer / toucher pour revenir"),"zoom":L("Agrandir le visuel"),"noVisual":L("Aucun visuel"),"countdown":L("Décompte"),"native":L("Cue QLab — déclenchement suivant au GO"),"edit":L("Modifier"),"editTitle":L("Modifier la Cue"),"name":L("Nom"),"description":L("Description / indication de conduite"),"save":L("Enregistrer"),"cancel":L("Annuler"),"saving":L("Enregistrement…"),"pilotEdit":L("Repère Pilot : titre et description sauvegardés dans Bridge."),"qlabEdit":L("Nom et notes synchronisés avec QLab."),"workspaceChanged":L("Le workspace a changé. Rouvre l’édition de la Cue."),"changed":L("La Cue a été modifiée ailleurs. Rouvre l’édition avant de réessayer.")]
             let state:[String:Any] = ["language":language,"workspaceID":model.workspace?.id ?? "","filters":model.visualCueFilters.map(\.rawValue).sorted(),"editBusy":model.bridgeEditInFlight,"editReply":model.bridgeEditReply?.json ?? [:],"status":model.visualStatus.localized,"lost":model.synchronizationLost,"elapsed":current == nil ? 0 : model.visualElapsed,"running":current != nil && model.visualRunning,"currentID":current?.id ?? "","standbyID":snapshot?.standbyID ?? "","selectedID":model.selectedBridgeID ?? "","labels":labels,"roots":snapshot?.roots.map { cue in ["id":cue.id,"name":cue.name,"qName":cue.qName,"notes":cue.notes,"kind":cue.kind,"duration":model.savedShows.first(where:{$0.groupID == cue.id})?.showDuration ?? cue.duration,"number":cue.number,"category":BridgeFlowFilter.category(kind:cue.kind,pilot:model.savedShows.contains(where:{$0.groupID == cue.id})).rawValue,"running":cue.running,"paused":cue.paused,"pilot":model.savedShows.contains(where:{$0.groupID == cue.id})] } ?? []]
-            updateRemoteState(state:state,content:content,cues:cues,mapped:mapped,hasImport:imported != nil,title:model.workspace?.name ?? "S2A Pilot Bridge")
+            let displayedClock = displayed.flatMap { snapshot?.clocks[$0.id] } ?? displayed
+            var localState = state
+            localState["elapsed"] = displayedClock?.elapsed ?? 0
+            localState["pdfError"] = pdfError
+            localState["running"] = displayedClock.map { $0.running && !$0.paused } ?? false
+            var localLabels = labels
+            localLabels["rundownPDF"] = L("Conduite")
+            localLabels["connectedCount"] = L("{count} écran(s) connecté(s)")
+            localState["labels"] = localLabels
+            // Remote viewers keep following QLab while the local operator browses another number.
+            let followed = snapshot?.displayCue(currentID:model.currentRuntimeID)
+            let followedImport = model.savedShows.first(where: { $0.groupID == followed?.id })
+            var remoteContent = content, remoteCues = cues, remoteImages = mapped
+            if followed?.id != displayed?.id {
+                remoteImages = [:]
+                remoteCues = followedImport?.cues.sorted(by: { $0.time < $1.time }).map { cue in
+                    let key = "bridge-image://asset/\(followedImport?.groupID ?? "pending")/\(cue.index)"
+                    if let path = followedImport?.imagePaths[String(cue.index)], let folder = model.workspace?.projectFolder {
+                        remoteImages[key] = path.hasPrefix("/") ? URL(fileURLWithPath:path) : folder.appendingPathComponent(path)
+                    }
+                    var row: [String:Any] = ["id":String(cue.index),"time":cue.time,"name":cue.name,"description":cue.monitorDescription ?? "","image":remoteImages[key] == nil ? "" : key,"cueTypeIds":cue.cueTypeIds ?? cue.cueTypeId.map { [$0] } ?? []]
+                    if let descriptions = cue.typeDescriptions { row["typeDescriptions"] = descriptions }
+                    return row
+                } ?? []
+                remoteContent["id"] = followed?.id ?? ""
+                remoteContent["duration"] = followedImport?.showDuration ?? followed?.duration ?? 0
+                let remoteCustom = (followedImport?.customCueTypes ?? []).filter { $0.id.hasPrefix("custom-") }
+                remoteContent["cueTypes"] = followedImport == nil ? [] : (builtins+remoteCustom).map { ["id":$0.id,"name":$0.name,"color":$0.color] }
+            }
+            updateRemoteState(state:state,content:remoteContent,cues:remoteCues,mapped:remoteImages,hasImport:followedImport != nil,title:model.workspace?.name ?? "S2A Pilot Bridge")
             let serialized = model.synchronizationLost && !contentKey.isEmpty ? contentKey : json(content)
-            pending = (json(state),serialized,serialized)
+            pending = (json(localState),serialized,serialized)
             flush()
         }
         private func flush() {
@@ -503,6 +615,51 @@ struct BridgeShowWebView: NSViewRepresentable {
                 let filters = values.compactMap(BridgeFlowFilter.init(rawValue:))
                 guard filters.count == values.count else { return }
                 model?.setVisualCueFilters(Set(filters))
+                return
+            }
+            if body["type"] as? String == "saveRundownPDF" {
+                guard let requestID = body["requestID"] as? String,requestID == pdfDownloadRequestID,
+                      let encoded = body["data"] as? String,encoded.count <= 80_000_000,
+                      let data = Data(base64Encoded:encoded),data.starts(with:Data("%PDF-".utf8)),
+                      let filename = body["filename"] as? String,filename.count < 220 else { return }
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [.pdf]
+                panel.canCreateDirectories = true
+                panel.nameFieldStringValue = (filename as NSString).lastPathComponent
+                panel.title = L("Télécharger le PDF")
+                let complete: (NSApplication.ModalResponse) -> Void = { [weak self] result in
+                    guard result == .OK,let url = panel.url else { return }
+                    do { try data.write(to:url,options:.atomic) }
+                    catch {
+                        guard let self else { return }
+                        let message = self.json(L("Impossible d’ouvrir la conduite PDF."))
+                        self.webView?.evaluateJavaScript("alert(\(message))",completionHandler:nil)
+                    }
+                }
+                if let window = webView?.window { panel.beginSheetModal(for:window,completionHandler:complete) }
+                else { panel.begin(completionHandler:complete) }
+                return
+            }
+            if body["type"] as? String == "rundownPDF" {
+                guard let model, let workspace = model.workspace,
+                      body["workspaceID"] as? String == workspace.id,
+                      !model.synchronizationLost, !model.bridgeEditInFlight,
+                      let snapshot = model.runtimeSnapshot,
+                      let displayed = snapshot.roots.first(where: { $0.id == model.rehearsalBridgeID }) ?? snapshot.displayCue(currentID:model.currentRuntimeID),
+                      body["cueID"] as? String == displayed.id,
+                      let show = model.savedShows.first(where: { $0.groupID == displayed.id }) else { return }
+                guard let requestID = body["requestID"] as? String,requestID.count < 160 else { return }
+                do {
+                    var payload = try BridgeRundownPayload.make(show:show,title:displayed.name,language:bridgeLanguage(),projectFolder:workspace.projectFolder)
+                    payload["requestID"] = requestID;payload["workspaceID"] = workspace.id;payload["cueID"] = displayed.id
+                    pdfDownloadRequestID = requestID
+                    webView?.evaluateJavaScript("window.S2ABridgePDF.receive(\(json(payload)))",completionHandler:nil)
+                    pdfError = ""
+                } catch {
+                    pdfError = L("Impossible d’ouvrir la conduite PDF.")
+                    webView?.evaluateJavaScript("window.S2ABridgePDF.fail(\(json(requestID)),\(json(pdfError)))",completionHandler:nil)
+                }
+                update(model:model,language:bridgeLanguage())
                 return
             }
             if body["type"] as? String == "select", let id = body["id"] as? String {

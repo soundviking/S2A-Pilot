@@ -1,0 +1,6 @@
+S2A Pilot 1.11.16 bêta / Bridge 1.7.3 bêta
+
+Le moteur de génération PDF, le composant d’aperçu, le style et le pop-up sont partagés entre Pilot et Bridge. La conduite Bridge reprend le bandeau, le QR, les blocs de cues, les temps, les médias et la pagination de Pilot. Bouton Conduite avec icône Google Material UI à gauche du filtre. Téléchargement depuis le pop-up intégré. Suppression du générateur PDF simplifié et de l’ouverture externe.
+
+Révision Copilot focus1 — 10 décembre 2026 (Pilot 1.11.16 / Bridge 1.7.3 inchangés).
+Régie uniquement : le défilement volontaire suspend le recentrage automatique sans interrompre les informations en direct. Cliquer sur une cue ouvre/ferme ses consignes indépendamment des autres. Les ouvertures manuelles restent locales et sont préservées pendant les GO et les rafraîchissements. La cible carrée réactive le suivi, ferme toutes les ouvertures manuelles et recentre la cue active. Aucun changement de Backstage, Télécommande ou QLab.
